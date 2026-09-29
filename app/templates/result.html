@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}DentAI — Hasil Deteksi{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-xl); flex-wrap:wrap; gap:var(--space-md);">
+            <div>
+                <h1 style="margin-bottom:var(--space-xs);">Hasil <span class="gradient-text">Deteksi</span></h1>
+                <p style="color:var(--text-secondary);">ID: <code style="font-family:var(--font-mono); color:var(--accent-primary);">{{ result_id }}</code></p>
+            </div>
+            <div style="display:flex; gap:var(--space-sm);">
+                <a href="{{ url_for('detection.upload_page') }}" class="btn btn-secondary">📤 Upload Baru</a>
+                <a href="{{ url_for('chatbot.chat_page') }}" class="btn btn-primary">🤖 Tanya AI</a>
+            </div>
+        </div>
+
+        {% if record %}
+        <!-- Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value">{{ record.disease_class|length if record.disease_class else 0 }}</div>
+                <div class="stat-label">Jenis Penyakit</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">{{ (record.confidence_score * 100)|round(1) if record.confidence_score else 0 }}%</div>
+                <div class="stat-label">Max Confidence</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">{{ record.original_image.split('.')[-1]|upper }}</div>
+                <div class="stat-label">Format</div>
+            </div>
+        </div>
+
+        <!-- Visualizations -->
+        <div class="results-container">
+            <!-- Grad-CAM Image -->
+            <div>
+                <div class="result-image">
+                    <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_gradcam.jpg') }}"
+                         alt="Grad-CAM Visualization"
+                         onerror="this.parentElement.innerHTML='<div class=\'empty-state\' style=\'padding:var(--space-2xl)\'><div class=\'empty-state-icon\'>🖼️</div><p>Visualisasi tidak tersedia</p></div>'">
+                    <div class="result-image-label">🔥 Grad-CAM Heatmap + Deteksi</div>
+                </div>
+            </div>
+
+            <!-- Detection List -->
+            <div>
+                <h3 style="margin-bottom:var(--space-lg);">Detail Temuan & Analisis</h3>
+
+                {% if record.disease_class %}
+                <!-- Class descriptions -->
+                <div style="margin-top:var(--space-xl);">
+                    {% for cls_name in record.disease_class %}
+                    <div class="card" style="margin-bottom:var(--space-md); padding:var(--space-md) var(--space-lg);">
+                        {% if cls_name == 'Dental Caries' %}
+                        <h4 style="color:var(--color-caries); margin-bottom:var(--space-xs);">🦷 Dental Caries</h4>
+                        <p class="card-description">Kerusakan struktur gigi oleh bakteri. Terlihat sebagai area gelap (radiolusen) pada X-ray. Perlu perawatan restorasi.</p>
+                        {% elif cls_name == 'Periapical Lesion' %}
+                        <h4 style="color:var(--color-periapical); margin-bottom:var(--space-xs);">🔴 Periapical Lesion</h4>
+                        <p class="card-description">Infeksi di ujung akar gigi, biasanya akibat karies lanjut. Area gelap di sekitar apeks akar. Perlu perawatan endodontik.</p>
+                        {% elif cls_name == 'Impacted Tooth' %}
+                        <h4 style="color:var(--color-impacted); margin-bottom:var(--space-xs);">⚠️ Impacted Tooth</h4>
+                        <p class="card-description">Gigi yang gagal erupsi ke posisi normal. Sering terjadi pada gigi bungsu. Mungkin perlu pencabutan bedah.</p>
+                        {% else %}
+                        <h4 style="margin-bottom:var(--space-xs);">{{ cls_name }}</h4>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                
+                {% if record.gemini_analysis %}
+                <div class="card" style="margin-top:var(--space-xl); border-color:var(--accent-primary); background:rgba(99,102,241,0.05);">
+                    <h3 style="color:var(--accent-primary); margin-bottom:var(--space-md);">🤖 Analisis Gemini AI</h3>
+                    <div style="line-height:1.6;">
+                        {{ record.gemini_analysis | safe }}
+                    </div>
+                </div>
+                {% endif %}
+
+                {% else %}
+                <div class="empty-state">
+                    <div class="empty-state-icon">✅</div>
+                    <p>Tidak ada penyakit gigi yang terdeteksi</p>
+                    <p style="font-size:0.85rem; margin-top:var(--space-sm);">Citra tampak normal berdasarkan analisis AI</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Comparison Grid -->
+        <div style="margin-top:var(--space-2xl);">
+            <h3 style="margin-bottom:var(--space-lg);">Perbandingan Grad-CAM Per Kelas</h3>
+            <div class="result-image">
+                <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_comparison.jpg') }}"
+                     alt="Grad-CAM Comparison"
+                     onerror="this.style.display='none'">
+                <div class="result-image-label">Original | Dental Caries | Periapical Lesion | Impacted Tooth</div>
+            </div>
+        </div>
+
+        {% else %}
+        <!-- No record found -->
+        <div class="empty-state">
+            <div class="empty-state-icon">🔍</div>
+            <h3 style="margin-bottom:var(--space-sm);">Record Tidak Ditemukan</h3>
+            <p>ID deteksi "{{ result_id }}" tidak ditemukan di database.</p>
+            <a href="{{ url_for('detection.upload_page') }}" class="btn btn-primary" style="margin-top:var(--space-lg);">📤 Upload Citra Baru</a>
+        </div>
+        {% endif %}
+
+        <!-- Disclaimer -->
+        <div class="card" style="margin-top:var(--space-2xl); border-color:rgba(251,191,36,0.3); background:rgba(251,191,36,0.05);">
+            <p style="color:var(--warning); font-size:0.9rem;">
+                ⚠️ <strong>Disclaimer:</strong> Hasil ini dihasilkan oleh model AI dan bukan merupakan diagnosis medis resmi.
+                Selalu konsultasikan temuan ini dengan dokter gigi profesional untuk evaluasi klinis yang akurat.
+            </p>
+        </div>
+    </div>
+</section>
+{% endblock %}

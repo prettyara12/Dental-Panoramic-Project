@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}DentAI — Upload & Deteksi{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container" style="max-width: 800px;">
+        <h1 style="text-align:center; margin-bottom: var(--space-sm);">
+            Upload <span class="gradient-text">Citra X-Ray</span>
+        </h1>
+        <p style="text-align:center; color:var(--text-secondary); margin-bottom: var(--space-2xl);">
+            Upload citra panoramik X-ray gigi untuk deteksi otomatis penyakit gigi.
+        </p>
+
+        <form id="detectionForm" action="{{ url_for('detection.run_detection') }}" method="POST" enctype="multipart/form-data">
+            <!-- Upload Zone -->
+            <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+                <div class="upload-icon">📸</div>
+                <p class="upload-text">Klik atau seret file citra ke sini</p>
+                <p class="upload-hint">Format: JPG, JPEG, PNG — Maks 16 MB</p>
+
+                <div class="upload-preview" id="uploadPreview">
+                    <img id="previewImage" src="" alt="Preview">
+                    <p style="margin-top: var(--space-sm); color: var(--accent-primary); font-weight: 500;" id="fileName"></p>
+                </div>
+
+                <input type="file" id="fileInput" name="image" accept=".jpg,.jpeg,.png" required>
+            </div>
+
+            <!-- Options -->
+            <div style="margin-top: var(--space-xl); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md);">
+                <label style="display: flex; align-items: center; gap: var(--space-sm); cursor: pointer; color: var(--text-secondary);">
+                    <input type="checkbox" name="gradcam" value="true" checked
+                           style="width:18px; height:18px; accent-color: var(--accent-primary);">
+                    <span>🔥 Aktifkan Grad-CAM Heatmap</span>
+                </label>
+
+                <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                    🔍 Mulai Deteksi
+                </button>
+            </div>
+        </form>
+    </div>
+</section>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner" style="width:60px; height:60px; border-width:4px;"></div>
+    <p class="loading-text">Menganalisis citra...</p>
+    <p style="color: var(--text-muted); font-size: 0.85rem;">Model sedang memproses deteksi dan Grad-CAM</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('fileInput');
+    const preview = document.getElementById('uploadPreview');
+    const previewImage = document.getElementById('previewImage');
+    const fileName = document.getElementById('fileName');
+    const form = document.getElementById('detectionForm');
+    const loading = document.getElementById('loadingOverlay');
+
+    // File selection
+    fileInput.addEventListener('change', function() {
+        const file = this.files[0];
+        if (file) {
+            showPreview(file);
+        }
+    });
+
+    // Drag and drop
+    uploadZone.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        this.classList.add('drag-over');
+    });
+
+    uploadZone.addEventListener('dragleave', function() {
+        this.classList.remove('drag-over');
+    });
+
+    uploadZone.addEventListener('drop', function(e) {
+        e.preventDefault();
+        this.classList.remove('drag-over');
+        const file = e.dataTransfer.files[0];
+        if (file && file.type.startsWith('image/')) {
+            fileInput.files = e.dataTransfer.files;
+            showPreview(file);
+        }
+    });
+
+    function showPreview(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            previewImage.src = e.target.result;
+            fileName.textContent = file.name + ' (' + (file.size / 1024 / 1024).toFixed(1) + ' MB)';
+            preview.classList.add('visible');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // Form submit → show loading
+    form.addEventListener('submit', function() {
+        if (fileInput.files.length > 0) {
+            loading.classList.add('visible');
+        }
+    });
+</script>
+{% endblock %}

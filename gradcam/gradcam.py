@@ -1,0 +1,339 @@
+# ============================================================
+# gradcam/gradcam.py
+# Implementasi Grad-CAM (Gradient-weighted Class Activation Mapping)
+# untuk explainability deteksi penyakit gigi.
+#
+# Referensi: Selvaraju et al., "Grad-CAM: Visual Explanations
+# from Deep Networks via Gradient-based Localization" (ICCV 2017)
+#
+# Grad-CAM menghasilkan heatmap yang menunjukkan area citra
+# yang paling berpengaruh terhadap prediksi model.
+# ============================================================
+
+import cv2
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from typing import Optional, Tuple, List, Dict, Any, Union
+from pathlib import Path
+
+
+class GradCAM:
+    """
+    Grad-CAM: Gradient-weighted Class Activation Mapping.
+
+    Menghasilkan heatmap yang menunjukkan area citra mana yang
+    paling berkontribusi terhadap prediksi kelas tertentu.
+
+    Cara kerja:
+    1. Forward pass → dapatkan feature map dari target layer
+    2. Backward pass → hitung gradient terhadap feature map
+    3. Global average pooling gradient → dapatkan bobot per channel
+    4. Weighted combination feature maps → heatmap
+    5. ReLU → hanya area yang positif berkontribusi
+
+    Args:
+        model: Model YOLOv8-ResNet.
+        target_layer: Layer target untuk mengekstrak feature map.
+                      Biasanya layer terakhir backbone (layer4).
+    """
+
+    def __init__(
+        self,
+        model: nn.Module,
+        target_layer: nn.Module,
+    ):
+        self.model = model
+        self.target_layer = target_layer
+
+        # Storage untuk feature maps dan gradients
+        self._features: Optional[torch.Tensor] = None
+        self._gradients: Optional[torch.Tensor] = None
+
+        # Register hooks
+        self._forward_hook = target_layer.register_forward_hook(self._save_features)
+        self._backward_hook = target_layer.register_full_backward_hook(self._save_gradients)
+
+    def _save_features(self, module, input, output):
+        """Hook: simpan feature map saat forward pass."""
+        self._features = output.detach()
+
+    def _save_gradients(self, module, grad_input, grad_output):
+        """Hook: simpan gradient saat backward pass."""
+        self._gradients = grad_output[0].detach()
+
+    def generate(
+        self,
+        input_tensor: torch.Tensor,
+        target_class: Optional[int] = None,
+        target_scale: int = 0,
+    ) -> np.ndarray:
+        """
+        Generate Grad-CAM heatmap untuk input citra.
+
+        Args:
+            input_tensor: Input tensor (1, 3, H, W).
+            target_class: Kelas target. None = kelas dengan score tertinggi.
+            target_scale: Skala feature map (0=P3, 1=N4, 2=N5).
+
+        Returns:
+            heatmap: Numpy array (H, W) float32, range [0, 1].
+                     Menunjukkan area penting (1 = sangat penting).
+        """
+        assert input_tensor.shape[0] == 1, "Batch size harus 1 untuk Grad-CAM"
+
+        self.model.eval()
+        device = input_tensor.device
+
+        # Aktifkan gradient computation
+        input_tensor.requires_grad_(True)
+
+        # Forward pass
+        cls_scores, bbox_preds, _ = self.model(input_tensor)
+
+        # Pilih skala
+        cls_score = cls_scores[target_scale]  # (1, num_classes, H, W)
+
+        # Tentukan target class
+        if target_class is None:
+            # Kelas dengan score tertinggi di seluruh grid
+            target_class = cls_score.sigmoid().max(dim=1)[0].argmax().item()
+            # Re-index: ambil channel kelas tersebut
+            target_class = cls_score.sigmoid()[0].mean(dim=(1, 2)).argmax().item()
+
+        # Score untuk target class (di-average over spatial)
+        target_score = cls_score[0, target_class].sigmoid().mean()
+
+        # Backward pass
+        self.model.zero_grad()
+        target_score.backward(retain_graph=True)
+
+        # Grad-CAM computation
+        if self._gradients is None or self._features is None:
+            raise RuntimeError(
+                "Gradients atau features tidak tersedia. "
+                "Pastikan target_layer terhubung ke computation graph."
+            )
+
+        gradients = self._gradients  # (1, C, h, w)
+        features = self._features    # (1, C, h, w)
+
+        # Step 3: Global Average Pooling gradient → weights per channel
+        weights = gradients.mean(dim=(2, 3), keepdim=True)  # (1, C, 1, 1)
+
+        # Step 4: Weighted combination
+        cam = (weights * features).sum(dim=1, keepdim=True)  # (1, 1, h, w)
+
+        # Step 5: ReLU — hanya area yang positif berkontribusi
+        cam = F.relu(cam)
+
+        # Resize ke ukuran input
+        cam = F.interpolate(
+            cam,
+            size=(input_tensor.shape[2], input_tensor.shape[3]),
+            mode="bilinear",
+            align_corners=False,
+        )
+
+        # Normalize ke [0, 1]
+        cam = cam.squeeze().cpu().numpy()
+        if cam.max() > 0:
+            cam = (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
+
+        return cam.astype(np.float32)
+
+    def generate_multi_class(
+        self,
+        input_tensor: torch.Tensor,
+        classes: Optional[List[int]] = None,
+        target_scale: int = 0,
+    ) -> Dict[int, np.ndarray]:
+        """
+        Generate Grad-CAM heatmap untuk beberapa kelas.
+
+        Args:
+            input_tensor: Input tensor (1, 3, H, W).
+            classes: List kelas. None = semua kelas.
+            target_scale: Skala feature map.
+
+        Returns:
+            Dictionary {class_id: heatmap_array}.
+        """
+        if classes is None:
+            # Asumsikan 3 kelas (sesuai project)
+            classes = [0, 1, 2]
+
+        results = {}
+        for cls in classes:
+            heatmap = self.generate(
+                input_tensor,
+                target_class=cls,
+                target_scale=target_scale,
+            )
+            results[cls] = heatmap
+
+        return results
+
+    def remove_hooks(self):
+        """Hapus hooks untuk membersihkan resources."""
+        self._forward_hook.remove()
+        self._backward_hook.remove()
+
+    def __del__(self):
+        """Cleanup hooks saat objek dihapus."""
+        try:
+            self.remove_hooks()
+        except Exception:
+            pass
+
+
+class GradCAMPlusPlus(GradCAM):
+    """
+    Grad-CAM++ — varian yang lebih baik untuk multiple instances.
+
+    Menggunakan weighted pixel-wise gradient alih-alih
+    simple global average pooling. Memberikan hasil yang lebih
+    baik ketika ada beberapa objek dari kelas yang sama.
+
+    Referensi: Chattopadhay et al., "Grad-CAM++: Generalized
+    Gradient-based Visual Explanations for Deep Convolutional
+    Networks" (WACV 2018)
+    """
+
+    def generate(
+        self,
+        input_tensor: torch.Tensor,
+        target_class: Optional[int] = None,
+        target_scale: int = 0,
+    ) -> np.ndarray:
+        """
+        Generate Grad-CAM++ heatmap.
+
+        Perbedaan dengan Grad-CAM:
+        - Menggunakan pixel-wise weighting pada gradients
+        - Lebih baik untuk localization multiple objects
+        """
+        assert input_tensor.shape[0] == 1
+
+        self.model.eval()
+        input_tensor.requires_grad_(True)
+
+        # Forward
+        cls_scores, _, _ = self.model(input_tensor)
+        cls_score = cls_scores[target_scale]
+
+        if target_class is None:
+            target_class = cls_score.sigmoid()[0].mean(dim=(1, 2)).argmax().item()
+
+        target_score = cls_score[0, target_class].sigmoid().mean()
+
+        # Backward
+        self.model.zero_grad()
+        target_score.backward(retain_graph=True)
+
+        gradients = self._gradients   # (1, C, h, w)
+        features = self._features     # (1, C, h, w)
+
+        # Grad-CAM++: alpha weights
+        grad_2 = gradients ** 2
+        grad_3 = gradients ** 3
+
+        # Pixel-wise alpha
+        sum_activations = features.sum(dim=(2, 3), keepdim=True)
+        alpha_numer = grad_2
+        alpha_denom = 2 * grad_2 + sum_activations * grad_3 + 1e-8
+        alpha = alpha_numer / alpha_denom
+
+        # Weighted gradients
+        weights = (alpha * F.relu(gradients)).sum(dim=(2, 3), keepdim=True)
+
+        # Weighted combination
+        cam = (weights * features).sum(dim=1, keepdim=True)
+        cam = F.relu(cam)
+
+        # Resize
+        cam = F.interpolate(
+            cam,
+            size=(input_tensor.shape[2], input_tensor.shape[3]),
+            mode="bilinear",
+            align_corners=False,
+        )
+
+        cam = cam.squeeze().cpu().numpy()
+        if cam.max() > 0:
+            cam = (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
+
+        return cam.astype(np.float32)
+
+
+def get_target_layer(model: nn.Module, layer_name: str = "backbone.layer4") -> nn.Module:
+    """
+    Dapatkan target layer dari model berdasarkan nama.
+
+    Layer yang umum digunakan untuk Grad-CAM:
+    - "backbone.layer4" — fitur semantik paling kuat (default)
+    - "backbone.layer3" — fitur level menengah
+    - "neck.sppf"       — setelah SPPF
+
+    Args:
+        model: Model YOLOv8-ResNet.
+        layer_name: Nama layer (dot-separated path).
+
+    Returns:
+        nn.Module target layer.
+    """
+    parts = layer_name.split(".")
+    module = model
+    for part in parts:
+        module = getattr(module, part)
+    return module
+
+
+def create_gradcam(
+    model: nn.Module,
+    target_layer_name: str = "backbone.layer4",
+    method: str = "gradcam",
+) -> GradCAM:
+    """
+    Factory function untuk membuat Grad-CAM instance.
+
+    Args:
+        model: Model YOLOv8-ResNet.
+        target_layer_name: Nama layer target.
+        method: "gradcam" atau "gradcam++" (default: "gradcam").
+
+    Returns:
+        Instance GradCAM atau GradCAMPlusPlus.
+    """
+    target_layer = get_target_layer(model, target_layer_name)
+
+    if method == "gradcam++":
+        return GradCAMPlusPlus(model=model, target_layer=target_layer)
+    else:
+        return GradCAM(model=model, target_layer=target_layer)
+
+
+if __name__ == "__main__":
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from model.yolov8_resnet import build_model
+
+    print("=== Test Grad-CAM ===\n")
+
+    model = build_model("resnet18", num_classes=3, pretrained=False)
+    cam = create_gradcam(model, target_layer_name="backbone.layer4")
+
+    dummy = torch.randn(1, 3, 640, 640)
+    heatmap = cam.generate(dummy, target_class=0)
+
+    print(f"Heatmap shape: {heatmap.shape}")
+    print(f"Heatmap range: [{heatmap.min():.4f}, {heatmap.max():.4f}]")
+
+    # Multi-class
+    multi = cam.generate_multi_class(dummy)
+    for cls, hm in multi.items():
+        print(f"Class {cls}: shape={hm.shape}, max={hm.max():.4f}")
+
+    cam.remove_hooks()
+    print("\nGrad-CAM berhasil!")

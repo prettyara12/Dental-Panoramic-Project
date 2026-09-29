@@ -1,0 +1,20 @@
+# ============================================================
+# configs/dataset.yaml
+# YAML config format Ultralytics untuk dataset dental X-ray
+# ============================================================
+
+# Path relatif dari lokasi file YAML ini atau absolut
+path: ../dataset/splits
+
+train: train/images
+val: val/images
+test: test/images
+
+# Jumlah kelas
+nc: 3
+
+# Nama kelas (urutan sesuai indeks di file label)
+names:
+  0: Dental Caries
+  1: Periapical Lesion
+  2: Impacted Tooth

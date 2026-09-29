@@ -1,0 +1,42 @@
+# ============================================================
+# Requirements — Sistem Klasifikasi & Lokalisasi Penyakit Gigi
+# Sesuai tech stack proposal skripsi
+# ============================================================
+
+# ----- Deep Learning Framework -----
+torch>=2.7.0,<2.8.0
+torchvision>=0.22.0,<0.23.0
+
+# ----- YOLOv8 -----
+ultralytics>=8.2.0
+
+# ----- Web Framework -----
+flask>=3.1.0,<3.2.0
+
+# ----- Database -----
+supabase>=2.0.0
+
+# ----- Gemini AI -----
+google-generativeai>=0.8.0
+
+# ----- Computer Vision & Image Processing -----
+opencv-python>=4.10.0
+albumentations>=1.4.0
+Pillow>=10.0.0
+
+# ----- Machine Learning & Evaluation -----
+scikit-learn>=1.5.0
+numpy>=1.26.0
+pandas>=2.2.0
+
+# ----- Visualization -----
+matplotlib>=3.9.0
+seaborn>=0.13.0
+
+# ----- Grad-CAM -----
+grad-cam>=1.5.0
+
+# ----- Utilities -----
+python-dotenv>=1.0.0
+PyYAML>=6.0.0
+tqdm>=4.66.0

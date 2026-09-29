@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sistem Klasifikasi dan Lokalisasi Penyakit Gigi menggunakan YOLOv8 dengan Grad-CAM explainability">
+    <title>{% block title %}DentAI — Deteksi Penyakit Gigi{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="{{ url_for('main.index') }}" class="nav-brand">
+                <span class="nav-icon">🦷</span>
+                <span class="nav-title">Dent<span class="accent">AI</span></span>
+            </a>
+            <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation">
+                <span></span><span></span><span></span>
+            </button>
+            <ul class="nav-links" id="navLinks">
+                <li><a href="{{ url_for('main.index') }}" class="nav-link {% if request.endpoint == 'main.index' %}active{% endif %}">Beranda</a></li>
+                {% if session.get('user_id') %}
+                <li><a href="{{ url_for('detection.upload_page') }}" class="nav-link {% if request.endpoint and 'detection' in request.endpoint and 'history' not in request.endpoint %}active{% endif %}">Deteksi</a></li>
+                <li><a href="{{ url_for('detection.history_page') }}" class="nav-link {% if request.endpoint == 'detection.history_page' %}active{% endif %}">Riwayat</a></li>
+                <li><a href="{{ url_for('chatbot.chat_page') }}" class="nav-link {% if request.endpoint and 'chatbot' in request.endpoint %}active{% endif %}">AI Chat</a></li>
+                <li><a href="#" onclick="showLogoutModal()" class="nav-link">Sign Out</a></li>
+                {% else %}
+                <li><a href="{{ url_for('auth.login') }}" class="nav-link {% if request.endpoint == 'auth.login' %}active{% endif %}">Sign In</a></li>
+                <li><a href="{{ url_for('auth.register') }}" class="nav-link {% if request.endpoint == 'auth.register' %}active{% endif %}">Sign Up</a></li>
+                {% endif %}
+                <li><a href="{{ url_for('main.about') }}" class="nav-link {% if request.endpoint == 'main.about' %}active{% endif %}">Tentang</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Sign Out Confirmation Modal -->
+    {% if session.get('user_id') %}
+    <div class="modal-overlay" id="logoutModal">
+        <div class="modal-content">
+            <div class="modal-icon">👋</div>
+            <h3>Konfirmasi Sign Out</h3>
+            <p>Apakah Anda yakin ingin keluar dari sistem?</p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="hideLogoutModal()">Tidak</button>
+                <a href="{{ url_for('auth.logout') }}" class="btn btn-primary">Ya, Keluar</a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-container">
+            {% for category, message in messages %}
+            <div class="flash-message flash-{{ category }}">
+                <span>{{ message }}</span>
+                <button class="flash-close" onclick="this.parentElement.remove()">×</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Main Content -->
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-brand">
+                <span class="nav-icon">🦷</span>
+                <span>DentAI — Sistem Deteksi Penyakit Gigi</span>
+            </div>
+            <p class="footer-note">
+                ⚠️ Sistem ini adalah alat bantu penelitian, bukan pengganti diagnosis dokter gigi profesional.
+            </p>
+            <p class="footer-copy">© 2026 — Tugas Akhir / Skripsi</p>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script>
+        function showLogoutModal() {
+            document.getElementById('logoutModal').classList.add('visible');
+        }
+        function hideLogoutModal() {
+            document.getElementById('logoutModal').classList.remove('visible');
+        }
+        // Close modal on overlay click
+        const logoutModal = document.getElementById('logoutModal');
+        if (logoutModal) {
+            logoutModal.addEventListener('click', function(e) {
+                if (e.target === this) hideLogoutModal();
+            });
+        }
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

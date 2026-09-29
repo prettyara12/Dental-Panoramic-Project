@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}DentAI — AI Chat{% endblock %}
+
+{% block content %}
+<div class="chat-container">
+    <div style="text-align:center; margin-bottom:var(--space-md);">
+        <h2>🤖 Asisten <span class="gradient-text">AI Dental</span></h2>
+        <p style="color:var(--text-muted); font-size:0.9rem;">
+            Tanyakan apapun tentang hasil deteksi atau penyakit gigi
+        </p>
+    </div>
+
+    <!-- Chat Messages -->
+    <div class="chat-messages" id="chatMessages">
+        <!-- Welcome message -->
+        <div class="chat-message ai">
+            <div class="chat-avatar">🤖</div>
+            <div class="chat-bubble">
+                <p>Halo! 👋 Saya asisten AI untuk analisis penyakit gigi.</p>
+                <p>Saya bisa membantu Anda:</p>
+                <ul>
+                    <li>Menjelaskan hasil deteksi dari citra X-ray</li>
+                    <li>Memberikan informasi tentang penyakit gigi yang terdeteksi</li>
+                    <li>Menyarankan tindakan lanjutan</li>
+                </ul>
+                <p>Silakan upload citra X-ray terlebih dahulu di halaman <strong>Deteksi</strong>, lalu tanyakan hasilnya di sini!</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Typing Indicator -->
+    <div class="typing-indicator" id="typingIndicator">
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+        <span>AI sedang mengetik...</span>
+    </div>
+
+    <!-- Input Area -->
+    <div class="chat-input-area">
+        <input type="text"
+               class="chat-input"
+               id="chatInput"
+               placeholder="Ketik pertanyaan Anda..."
+               autocomplete="off">
+        <button class="chat-send" id="chatSend" onclick="sendMessage()">
+            Kirim ➤
+        </button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/chatbot.js') }}"></script>
+{% endblock %}

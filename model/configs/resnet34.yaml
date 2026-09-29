@@ -1,0 +1,42 @@
+# ============================================================
+# Model Config — ResNet34 backbone untuk YOLOv8
+# Varian menengah antara ResNet18 dan ResNet50
+# ============================================================
+
+# Backbone
+backbone: resnet34
+pretrained: true
+
+# Input
+img_size: 640
+
+# Neck channels (sesuai ResNet34 output: 128, 256, 512)
+neck_channels: [128, 256, 512]
+
+# Detection Head
+num_classes: 3
+reg_max: 16
+
+# Inference
+conf_threshold: 0.25
+nms_threshold: 0.45
+
+# Training
+batch_size: 16
+epochs: 100
+learning_rate: 0.01
+weight_decay: 0.0005
+momentum: 0.937
+warmup_epochs: 3
+patience: 20
+
+# Loss weights
+box_weight: 7.5
+cls_weight: 0.5
+dfl_weight: 1.5
+
+# Class names
+class_names:
+  0: Dental Caries
+  1: Periapical Lesion
+  2: Impacted Tooth

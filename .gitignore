@@ -1,0 +1,55 @@
+# ============================================================
+# .gitignore — Sistem Klasifikasi & Lokalisasi Penyakit Gigi
+# ============================================================
+
+# ----- Python -----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ----- Virtual Environment -----
+venv/
+env/
+.venv/
+.env
+
+# ----- IDE -----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ----- Dataset (terlalu besar untuk git) -----
+dataset/raw/
+dataset/processed/
+dataset/splits/
+
+# ----- Model Checkpoints & Results -----
+model/checkpoints/
+model/results/
+*.pt
+*.pth
+*.onnx
+*.engine
+
+# ----- Uploads & Temporary -----
+app/static/uploads/
+*.tmp
+*.log
+
+# ----- Jupyter Notebooks (checkpoints) -----
+.ipynb_checkpoints/
+
+# ----- OS -----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ----- Gradcam outputs -----
+gradcam/outputs/

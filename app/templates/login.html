@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In — DentAI{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="auth-card">
+        <div class="auth-header">
+            <span class="auth-icon">🔐</span>
+            <h1>Sign <span class="gradient-text">In</span></h1>
+            <p>Masuk ke akun Anda untuk memulai deteksi</p>
+        </div>
+
+        <form action="{{ url_for('auth.login') }}" method="POST">
+            <div class="form-group">
+                <label for="email" class="form-label">Email</label>
+                <input type="email" id="email" name="email" class="form-input" placeholder="nama@email.com" required>
+            </div>
+            <div class="form-group">
+                <label for="password" class="form-label">Password</label>
+                <input type="password" id="password" name="password" class="form-input" placeholder="Masukkan password" required>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%; padding:16px;">
+                🔑 Sign In
+            </button>
+        </form>
+
+        <div class="auth-footer">
+            Belum punya akun? <a href="{{ url_for('auth.register') }}">Sign Up di sini</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

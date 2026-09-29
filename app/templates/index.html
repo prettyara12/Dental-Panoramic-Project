@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}DentAI — Deteksi Penyakit Gigi dengan AI{% endblock %}
+
+{% block content %}
+<!-- Hero Section -->
+<section class="hero">
+    <div class="container">
+        <div class="hero-badge">🔬 Powered by YOLOv8 + ResNet + Grad-CAM</div>
+        <h1>Deteksi <span class="gradient-text">Penyakit Gigi</span><br>dengan Kecerdasan Buatan</h1>
+        <p class="hero-subtitle">
+            Sistem klasifikasi dan lokalisasi penyakit gigi otomatis dari citra panoramik X-ray
+            menggunakan deep learning dengan penjelasan visual Grad-CAM.
+        </p>
+        <div class="hero-buttons">
+            <a href="{{ url_for('detection.upload_page') }}" class="btn btn-primary btn-lg">
+                🔍 Mulai Deteksi
+            </a>
+            <a href="{{ url_for('main.about') }}" class="btn btn-secondary btn-lg">
+                📖 Pelajari Lebih Lanjut
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- Features Section -->
+<section class="section">
+    <div class="container">
+        <h2 style="text-align:center; margin-bottom: var(--space-sm);">Fitur <span class="gradient-text">Utama</span></h2>
+        <p style="text-align:center; color:var(--text-secondary); margin-bottom: var(--space-2xl); max-width:600px; margin-left:auto; margin-right:auto;">
+            Sistem ini menggabungkan deteksi objek state-of-the-art dengan explainability AI untuk membantu diagnosis penyakit gigi.
+        </p>
+
+        <div class="features-grid">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon">🦷</div>
+                    <h3 class="card-title">3 Jenis Penyakit</h3>
+                </div>
+                <p class="card-description">
+                    Mendeteksi <strong style="color:var(--color-caries)">Dental Caries</strong>,
+                    <strong style="color:var(--color-periapical)">Periapical Lesion</strong>, dan
+                    <strong style="color:var(--color-impacted)">Impacted Tooth</strong>
+                    secara otomatis dari citra panoramik X-ray.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon">🎯</div>
+                    <h3 class="card-title">Lokalisasi Presisi</h3>
+                </div>
+                <p class="card-description">
+                    Arsitektur YOLOv8 dengan backbone ResNet dan PAN-FPN neck memberikan
+                    bounding box akurat dengan confidence score untuk setiap penyakit yang terdeteksi.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon">🔥</div>
+                    <h3 class="card-title">Grad-CAM Explainability</h3>
+                </div>
+                <p class="card-description">
+                    Heatmap visual yang menunjukkan area citra mana yang paling berpengaruh
+                    terhadap keputusan model — transparansi dan kepercayaan dalam diagnosis AI.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon">🤖</div>
+                    <h3 class="card-title">AI Chatbot</h3>
+                </div>
+                <p class="card-description">
+                    Asisten AI berbasis Gemini yang menjelaskan hasil deteksi dalam bahasa
+                    yang mudah dipahami pasien, lengkap dengan saran tindakan lanjutan.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon">📊</div>
+                    <h3 class="card-title">Riwayat Deteksi</h3>
+                </div>
+                <p class="card-description">
+                    Semua hasil deteksi tersimpan di database cloud (Supabase) untuk
+                    tracking dan analisis riwayat pemeriksaan pasien.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon">⚡</div>
+                    <h3 class="card-title">Real-time Inference</h3>
+                </div>
+                <p class="card-description">
+                    Proses deteksi cepat dengan dukungan GPU CUDA dan mixed precision
+                    inference untuk pengalaman pengguna yang responsif.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- How It Works -->
+<section class="section" style="background: var(--bg-secondary);">
+    <div class="container">
+        <h2 style="text-align:center; margin-bottom: var(--space-2xl);">Cara <span class="gradient-text">Kerja</span></h2>
+
+        <div class="features-grid" style="max-width: 900px; margin: 0 auto;">
+            <div class="card" style="text-align:center;">
+                <div style="font-size:3rem; margin-bottom: var(--space-md);">📤</div>
+                <h3 class="card-title" style="margin-bottom: var(--space-sm);">1. Upload</h3>
+                <p class="card-description">Upload citra panoramik X-ray gigi dalam format JPG atau PNG.</p>
+            </div>
+            <div class="card" style="text-align:center;">
+                <div style="font-size:3rem; margin-bottom: var(--space-md);">🧠</div>
+                <h3 class="card-title" style="margin-bottom: var(--space-sm);">2. Analisis AI</h3>
+                <p class="card-description">Model YOLOv8-ResNet menganalisis dan mendeteksi penyakit secara otomatis.</p>
+            </div>
+            <div class="card" style="text-align:center;">
+                <div style="font-size:3rem; margin-bottom: var(--space-md);">📋</div>
+                <h3 class="card-title" style="margin-bottom: var(--space-sm);">3. Hasil</h3>
+                <p class="card-description">Lihat hasil deteksi dengan bounding box, heatmap Grad-CAM, dan penjelasan AI.</p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

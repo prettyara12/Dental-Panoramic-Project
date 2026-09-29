@@ -1,0 +1,345 @@
+# ============================================================
+# gradcam/visualize.py
+# Visualisasi Grad-CAM: overlay heatmap pada citra asli,
+# bounding box, dan annotasi kelas.
+# ============================================================
+
+import cv2
+import numpy as np
+from pathlib import Path
+from typing import Optional, Tuple, List, Dict, Union
+
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from configs.config import (
+    CLASS_NAMES, GRADCAM_COLORMAP, GRADCAM_ALPHA,
+)
+
+
+# Mapping colormap string → OpenCV constant
+COLORMAP_OPTIONS = {
+    "jet": cv2.COLORMAP_JET,
+    "hot": cv2.COLORMAP_HOT,
+    "inferno": cv2.COLORMAP_INFERNO,
+    "turbo": cv2.COLORMAP_TURBO,
+    "viridis": cv2.COLORMAP_VIRIDIS,
+    "magma": cv2.COLORMAP_MAGMA,
+    "plasma": cv2.COLORMAP_PLASMA,
+}
+
+# Warna per kelas untuk bounding box (BGR format OpenCV)
+CLASS_COLORS = {
+    0: (0, 0, 255),     # Dental Caries — Merah
+    1: (0, 165, 255),   # Periapical Lesion — Oranye
+    2: (0, 255, 255),   # Impacted Tooth — Kuning
+}
+
+
+def apply_colormap(
+    heatmap: np.ndarray,
+    colormap: str = GRADCAM_COLORMAP,
+) -> np.ndarray:
+    """
+    Terapkan colormap pada heatmap Grad-CAM.
+
+    Args:
+        heatmap: Grad-CAM heatmap (H, W), float32, range [0, 1].
+        colormap: Nama colormap ("jet", "hot", "inferno", dll).
+
+    Returns:
+        Citra berwarna (H, W, 3), dtype uint8, BGR format.
+    """
+    # Konversi ke uint8 (0-255)
+    heatmap_uint8 = (heatmap * 255).astype(np.uint8)
+
+    # Apply colormap
+    cv2_cmap = COLORMAP_OPTIONS.get(colormap, cv2.COLORMAP_JET)
+    colored = cv2.applyColorMap(heatmap_uint8, cv2_cmap)
+
+    return colored
+
+
+def overlay_heatmap(
+    image: np.ndarray,
+    heatmap: np.ndarray,
+    alpha: float = GRADCAM_ALPHA,
+    colormap: str = GRADCAM_COLORMAP,
+) -> np.ndarray:
+    """
+    Overlay heatmap Grad-CAM pada citra asli.
+
+    Args:
+        image: Citra asli (H, W, 3), RGB, uint8.
+        heatmap: Grad-CAM heatmap (H', W'), float32, [0, 1].
+        alpha: Transparansi overlay (0 = hanya citra, 1 = hanya heatmap).
+        colormap: Nama colormap.
+
+    Returns:
+        Citra overlay (H, W, 3), RGB, uint8.
+    """
+    h, w = image.shape[:2]
+
+    # Resize heatmap ke ukuran citra jika berbeda
+    if heatmap.shape[0] != h or heatmap.shape[1] != w:
+        heatmap = cv2.resize(heatmap, (w, h), interpolation=cv2.INTER_LINEAR)
+
+    # Apply colormap (menghasilkan BGR)
+    colored_heatmap = apply_colormap(heatmap, colormap)
+
+    # Konversi citra ke BGR untuk blending
+    image_bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+
+    # Blend: overlay = (1-alpha) * image + alpha * heatmap
+    overlay = cv2.addWeighted(image_bgr, 1 - alpha, colored_heatmap, alpha, 0)
+
+    # Konversi kembali ke RGB
+    overlay_rgb = cv2.cvtColor(overlay, cv2.COLOR_BGR2RGB)
+
+    return overlay_rgb
+
+
+def draw_detections(
+    image: np.ndarray,
+    detections: np.ndarray,
+    class_names: List[str] = CLASS_NAMES,
+    line_thickness: int = 2,
+    font_scale: float = 0.6,
+) -> np.ndarray:
+    """
+    Gambar bounding box dan label deteksi pada citra.
+
+    Args:
+        image: Citra (H, W, 3), RGB, uint8.
+        detections: Array (N, 6) — [x1, y1, x2, y2, score, class_id].
+        class_names: Nama kelas.
+        line_thickness: Ketebalan garis bbox.
+        font_scale: Ukuran font label.
+
+    Returns:
+        Citra dengan bounding box (H, W, 3), RGB, uint8.
+    """
+    img = image.copy()
+    img_bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+
+    for det in detections:
+        x1, y1, x2, y2, score, cls_id = det
+        cls_id = int(cls_id)
+        x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
+
+        # Warna kelas
+        color = CLASS_COLORS.get(cls_id, (255, 255, 255))
+
+        # Gambar bbox
+        cv2.rectangle(img_bgr, (x1, y1), (x2, y2), color, line_thickness)
+
+        # Label
+        cls_name = class_names[cls_id] if cls_id < len(class_names) else f"cls_{cls_id}"
+        label = f"{cls_name} {score:.2f}"
+
+        # Background label
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, 1)
+        cv2.rectangle(
+            img_bgr,
+            (x1, y1 - th - 8),
+            (x1 + tw + 4, y1),
+            color, -1
+        )
+        cv2.putText(
+            img_bgr, label,
+            (x1 + 2, y1 - 4),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            font_scale,
+            (255, 255, 255),  # Putih
+            1,
+            cv2.LINE_AA,
+        )
+
+    return cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+
+
+def create_gradcam_visualization(
+    image: np.ndarray,
+    heatmap: np.ndarray,
+    detections: Optional[np.ndarray] = None,
+    target_class: Optional[int] = None,
+    alpha: float = GRADCAM_ALPHA,
+    colormap: str = GRADCAM_COLORMAP,
+    class_names: List[str] = CLASS_NAMES,
+) -> np.ndarray:
+    """
+    Buat visualisasi Grad-CAM lengkap: overlay + deteksi.
+
+    Menggabungkan:
+    1. Overlay heatmap pada citra
+    2. Bounding box deteksi (jika ada)
+    3. Label kelas target
+
+    Args:
+        image: Citra asli (H, W, 3), RGB, uint8.
+        heatmap: Grad-CAM heatmap (H', W'), float32, [0, 1].
+        detections: Deteksi (N, 6) — [x1, y1, x2, y2, score, class_id].
+        target_class: Kelas target Grad-CAM (untuk label).
+        alpha: Transparansi overlay.
+        colormap: Nama colormap.
+        class_names: Nama kelas.
+
+    Returns:
+        Citra visualisasi (H, W, 3), RGB, uint8.
+    """
+    # Step 1: Overlay heatmap
+    vis = overlay_heatmap(image, heatmap, alpha=alpha, colormap=colormap)
+
+    # Step 2: Gambar deteksi (jika ada)
+    if detections is not None and len(detections) > 0:
+        vis = draw_detections(vis, detections, class_names=class_names)
+
+    # Step 3: Label kelas target (pojok kiri atas)
+    if target_class is not None:
+        cls_name = class_names[target_class] if target_class < len(class_names) else f"cls_{target_class}"
+        label = f"Grad-CAM: {cls_name}"
+        vis_bgr = cv2.cvtColor(vis, cv2.COLOR_RGB2BGR)
+        cv2.putText(
+            vis_bgr, label,
+            (10, 30),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (255, 255, 255),
+            2,
+            cv2.LINE_AA,
+        )
+        vis = cv2.cvtColor(vis_bgr, cv2.COLOR_BGR2RGB)
+
+    return vis
+
+
+def create_comparison_grid(
+    image: np.ndarray,
+    heatmaps: Dict[int, np.ndarray],
+    detections: Optional[np.ndarray] = None,
+    alpha: float = GRADCAM_ALPHA,
+    colormap: str = GRADCAM_COLORMAP,
+    class_names: List[str] = CLASS_NAMES,
+) -> np.ndarray:
+    """
+    Buat grid perbandingan Grad-CAM untuk semua kelas.
+
+    Layout: [Original | Class 0 | Class 1 | Class 2]
+
+    Args:
+        image: Citra asli (H, W, 3), RGB, uint8.
+        heatmaps: Dictionary {class_id: heatmap}.
+        detections: Deteksi (opsional).
+        alpha: Transparansi overlay.
+        colormap: Nama colormap.
+        class_names: Nama kelas.
+
+    Returns:
+        Grid citra (H, W * (1 + num_classes), 3), RGB, uint8.
+    """
+    panels = []
+
+    # Panel 1: Citra asli dengan deteksi
+    if detections is not None and len(detections) > 0:
+        original = draw_detections(image, detections, class_names=class_names)
+    else:
+        original = image.copy()
+
+    # Tambahkan label "Original"
+    orig_bgr = cv2.cvtColor(original, cv2.COLOR_RGB2BGR)
+    cv2.putText(orig_bgr, "Original", (10, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+    panels.append(cv2.cvtColor(orig_bgr, cv2.COLOR_BGR2RGB))
+
+    # Panel per kelas
+    for cls_id in sorted(heatmaps.keys()):
+        hm = heatmaps[cls_id]
+        vis = create_gradcam_visualization(
+            image, hm,
+            detections=detections,
+            target_class=cls_id,
+            alpha=alpha,
+            colormap=colormap,
+            class_names=class_names,
+        )
+        panels.append(vis)
+
+    # Resize semua ke ukuran yang sama
+    target_h = panels[0].shape[0]
+    target_w = panels[0].shape[1]
+    resized = []
+    for p in panels:
+        if p.shape[0] != target_h or p.shape[1] != target_w:
+            p = cv2.resize(p, (target_w, target_h))
+        resized.append(p)
+
+    # Horizontal concat
+    grid = np.concatenate(resized, axis=1)
+
+    return grid
+
+
+def save_visualization(
+    image: np.ndarray,
+    output_path: Union[str, Path],
+    quality: int = 95,
+) -> str:
+    """
+    Simpan citra visualisasi ke file.
+
+    Args:
+        image: Citra (H, W, 3), RGB, uint8.
+        output_path: Path file output (.jpg/.png).
+        quality: Kualitas JPEG (0-100).
+
+    Returns:
+        String path file yang disimpan.
+    """
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Konversi RGB → BGR untuk OpenCV
+    image_bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+
+    if output_path.suffix.lower() in [".jpg", ".jpeg"]:
+        cv2.imwrite(str(output_path), image_bgr,
+                    [cv2.IMWRITE_JPEG_QUALITY, quality])
+    else:
+        cv2.imwrite(str(output_path), image_bgr)
+
+    return str(output_path)
+
+
+if __name__ == "__main__":
+    print("=== Test Visualisasi Grad-CAM ===\n")
+
+    # Dummy data
+    dummy_image = np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)
+    dummy_heatmap = np.random.rand(480, 640).astype(np.float32)
+    dummy_detections = np.array([
+        [100, 100, 300, 250, 0.95, 0],  # Dental Caries
+        [350, 200, 500, 400, 0.87, 1],  # Periapical Lesion
+    ])
+
+    # Test overlay
+    overlay = overlay_heatmap(dummy_image, dummy_heatmap)
+    print(f"Overlay shape: {overlay.shape}, dtype: {overlay.dtype}")
+
+    # Test full visualization
+    vis = create_gradcam_visualization(
+        dummy_image, dummy_heatmap,
+        detections=dummy_detections,
+        target_class=0,
+    )
+    print(f"Visualization shape: {vis.shape}")
+
+    # Test grid
+    heatmaps = {
+        0: np.random.rand(480, 640).astype(np.float32),
+        1: np.random.rand(480, 640).astype(np.float32),
+        2: np.random.rand(480, 640).astype(np.float32),
+    }
+    grid = create_comparison_grid(dummy_image, heatmaps, dummy_detections)
+    print(f"Grid shape: {grid.shape}")
+
+    print("\nVisualisasi berhasil!")
