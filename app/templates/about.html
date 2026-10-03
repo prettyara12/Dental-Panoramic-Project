@@ -1,113 +1,92 @@
 {% extends "base.html" %}
-{% block title %}DentAI — Tentang Sistem{% endblock %}
+{% block title %}DentAI: Dokumentasi Riset Arsitektur Sistem{% endblock %}
 
 {% block content %}
 <section class="section">
-    <div class="container" style="max-width:900px;">
-        <h1 style="text-align:center; margin-bottom:var(--space-sm);">
-            Tentang <span class="gradient-text">DentAI</span>
-        </h1>
-        <p style="text-align:center; color:var(--text-secondary); margin-bottom:var(--space-2xl); max-width:650px; margin-left:auto; margin-right:auto;">
-            Sistem Klasifikasi dan Lokalisasi Penyakit Gigi Menggunakan Arsitektur YOLOv8 dengan Backbone ResNet dan Explainability Grad-CAM
-        </p>
-
-        <!-- Architecture -->
-        <div class="card" style="margin-bottom:var(--space-xl);">
-            <div class="card-header">
-                <div class="card-icon">🏗️</div>
-                <h3 class="card-title">Arsitektur Model</h3>
-            </div>
-            <p class="card-description" style="margin-bottom:var(--space-lg);">
-                Model deteksi menggunakan arsitektur YOLOv8 yang dimodifikasi dengan custom ResNet backbone
-                untuk ekstraksi fitur multi-skala pada citra panoramik X-ray dental.
+    <div class="container" style="max-width: 920px;">
+        <div style="text-align: center; margin-bottom: var(--space-2xl);">
+            <span class="badge badge-clinical" style="margin-bottom: 4px;">Informasi Riset</span>
+            <h1>Spesifikasi & Metodologi Sistem</h1>
+            <p style="color: var(--text-secondary); max-width: 680px; margin: 0 auto; line-height: 1.6;">
+                Dokumentasi arsitektur jaringan saraf konvolusional kustom YOLOv8-ResNet dengan pendekatan Explainable Artificial Intelligence (XAI) untuk deteksi patologi gigi pada citra radiograf panoramik.
             </p>
-            <div class="features-grid" style="gap:var(--space-md);">
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius); text-align:center;">
-                    <div style="font-size:1.5rem; margin-bottom:var(--space-sm);">🔵</div>
-                    <h4 style="font-size:0.95rem; margin-bottom:var(--space-xs);">Backbone</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">ResNet-50 pretrained ImageNet</p>
-                </div>
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius); text-align:center;">
-                    <div style="font-size:1.5rem; margin-bottom:var(--space-sm);">🟢</div>
-                    <h4 style="font-size:0.95rem; margin-bottom:var(--space-xs);">Neck</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">PAN-FPN + SPPF</p>
-                </div>
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius); text-align:center;">
-                    <div style="font-size:1.5rem; margin-bottom:var(--space-sm);">🟣</div>
-                    <h4 style="font-size:0.95rem; margin-bottom:var(--space-xs);">Head</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">Decoupled Anchor-Free + DFL</p>
-                </div>
-            </div>
         </div>
 
-        <!-- Diseases -->
-        <div class="card" style="margin-bottom:var(--space-xl);">
+        <!-- Model Architecture Card -->
+        <div class="card" style="margin-bottom: var(--space-xl);">
             <div class="card-header">
-                <div class="card-icon">🦷</div>
-                <h3 class="card-title">Penyakit yang Dideteksi</h3>
+                <span class="badge badge-clinical" style="margin-bottom: var(--space-2xs);">Komponen Deep Learning</span>
+                <h3 class="card-title">Arsitektur Kustom YOLOv8-ResNet</h3>
             </div>
-            <div class="detection-list">
-                <div class="detection-item">
-                    <span class="detection-badge badge-caries">Dental Caries</span>
-                    <p class="card-description" style="flex:1;">Kerusakan struktur gigi oleh bakteri. Tampak sebagai area radiolusen pada mahkota/akar gigi.</p>
-                </div>
-                <div class="detection-item">
-                    <span class="detection-badge badge-periapical">Periapical Lesion</span>
-                    <p class="card-description" style="flex:1;">Infeksi/inflamasi di ujung akar gigi. Biasanya akibat karies yang tidak dirawat.</p>
-                </div>
-                <div class="detection-item">
-                    <span class="detection-badge badge-impacted">Impacted Tooth</span>
-                    <p class="card-description" style="flex:1;">Gigi yang gagal erupsi ke posisi normal. Sering terjadi pada molar ketiga (gigi bungsu).</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Tech Stack -->
-        <div class="card" style="margin-bottom:var(--space-xl);">
-            <div class="card-header">
-                <div class="card-icon">⚙️</div>
-                <h3 class="card-title">Teknologi</h3>
-            </div>
-            <div class="features-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:var(--space-md);">
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius);">
-                    <h4 style="font-size:0.9rem; color:var(--accent-primary); margin-bottom:var(--space-xs);">Deep Learning</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">PyTorch, TorchVision</p>
-                </div>
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius);">
-                    <h4 style="font-size:0.9rem; color:var(--accent-primary); margin-bottom:var(--space-xs);">Web Framework</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">Flask</p>
-                </div>
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius);">
-                    <h4 style="font-size:0.9rem; color:var(--accent-primary); margin-bottom:var(--space-xs);">Database</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">Supabase (PostgreSQL)</p>
-                </div>
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius);">
-                    <h4 style="font-size:0.9rem; color:var(--accent-primary); margin-bottom:var(--space-xs);">AI Chatbot</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">Google Gemini 2.5 Flash</p>
-                </div>
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius);">
-                    <h4 style="font-size:0.9rem; color:var(--accent-primary); margin-bottom:var(--space-xs);">Explainability</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">Grad-CAM, Grad-CAM++</p>
-                </div>
-                <div style="padding:var(--space-md); background:var(--bg-secondary); border-radius:var(--border-radius);">
-                    <h4 style="font-size:0.9rem; color:var(--accent-primary); margin-bottom:var(--space-xs);">Metodologi</h4>
-                    <p style="font-size:0.85rem; color:var(--text-muted);">TDSP (Team Data Science Process)</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Disclaimer -->
-        <div class="card" style="border-color:rgba(251,191,36,0.3); background:rgba(251,191,36,0.05);">
-            <div class="card-header">
-                <div class="card-icon" style="background:rgba(251,191,36,0.15);">⚠️</div>
-                <h3 class="card-title" style="color:var(--warning);">Disclaimer</h3>
-            </div>
-            <p class="card-description">
-                Sistem ini dikembangkan untuk keperluan penelitian akademis (Tugas Akhir/Skripsi).
-                Hasil deteksi yang dihasilkan oleh model AI <strong>bukan merupakan diagnosis medis resmi</strong>
-                dan tidak boleh digunakan sebagai pengganti konsultasi dengan dokter gigi profesional.
-                Selalu konsultasikan temuan klinis dengan tenaga medis yang berkualifikasi.
+            <p style="font-size: 0.92rem; color: var(--text-secondary); margin-bottom: var(--space-lg);">
+                Sistem mengintegrasikan backbone konvolusi residual pretrained ImageNet dari TorchVision dengan neck piramidal PAN-FPN dan decoupled anchor-free detection head berbasis Distribution Focal Loss (DFL).
             </p>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-md);">
+                <div class="metric-card">
+                    <div class="metric-label">1. Ekstraktor Fitur (Backbone)</div>
+                    <div style="font-weight: 700; color: var(--text-primary); margin-top: 4px;">ResNet-50 / Multi-Variant</div>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; margin-bottom: 0;">
+                        Mengekstrak peta fitur multi-skala pada level C3 (stride 8), C4 (stride 16), dan C5 (stride 32).
+                    </p>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">2. Fusi Piramidal (Neck)</div>
+                    <div style="font-weight: 700; color: var(--text-primary); margin-top: 4px;">PAN-FPN + SPPF</div>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; margin-bottom: 0;">
+                        Penggabungan fitur top-down dan bottom-up dengan Spatial Pyramid Pooling Fast untuk receptive field luas.
+                    </p>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">3. Prediksi & Regresi (Head)</div>
+                    <div style="font-weight: 700; color: var(--text-primary); margin-top: 4px;">Decoupled Head + DFL</div>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; margin-bottom: 0;">
+                        Branch terpisah untuk probabilitas klasifikasi dan estimasi bounding box kontinu via regresi integral.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Explainable AI (XAI) Section -->
+        <div class="card" style="margin-bottom: var(--space-xl);">
+            <div class="card-header">
+                <span class="badge badge-clinical" style="margin-bottom: var(--space-2xs);">Transparansi Klinis</span>
+                <h3 class="card-title">Explainable AI: Grad-CAM & Grad-CAM++</h3>
+            </div>
+            <p style="font-size: 0.92rem; color: var(--text-secondary); line-height: 1.6;">
+                Gradient-weighted Class Activation Mapping (Grad-CAM) memanfaatkan gradien target kelas pada layer konvolusi terdalam (<code>backbone.layer4</code>) untuk menghasilkan peta representasi pentingnya setiap piksel terhadap prediksi model. Dalam konteks medis, hal ini menjamin bahwa model mengenali karies atau lesi berdasarkan tanda radiolusen patologis asli, bukan artefak visual.
+            </p>
+        </div>
+
+        <!-- Tech Stack Matrix -->
+        <div class="card" style="margin-bottom: var(--space-xl);">
+            <div class="card-header">
+                <span class="badge badge-clinical" style="margin-bottom: var(--space-2xs);">Tumpukan Teknologi</span>
+                <h3 class="card-title">Spesifikasi Lingkungan Komputasi</h3>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-md);">
+                <div class="metric-card">
+                    <div class="metric-label">Deep Learning Framework</div>
+                    <div style="font-weight: 600; color: var(--text-primary); margin-top: 2px;">PyTorch 2.7 & TorchVision</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Aplikasi Web</div>
+                    <div style="font-weight: 600; color: var(--text-primary); margin-top: 2px;">Flask (Python 3.13)</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Basis Data Cloud</div>
+                    <div style="font-weight: 600; color: var(--text-primary); margin-top: 2px;">Supabase (PostgreSQL)</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Penalaran Bahasa Alami</div>
+                    <div style="font-weight: 600; color: var(--text-primary); margin-top: 2px;">Google Gemini 2.5 Flash</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Academic Disclaimer Callout -->
+        <div class="disclaimer-callout" style="padding: var(--space-md) var(--space-lg); font-size: 0.88rem; line-height: 1.6;">
+            <strong>Pernyataan Keterbatasan & Etika Akademis:</strong> Perangkat lunak ini dikembangkan dalam rangka penelitian Tugas Akhir / Skripsi. Seluruh inferensi deteksi objek dan visualisasi Grad-CAM ditujukan sebagai media studi komparatif dan alat bantu kedua (second-opinion tool), bukan instrumen diagnostik definitif mandiri tanpa supervisi dokter gigi atau radiolog.
         </div>
     </div>
 </section>

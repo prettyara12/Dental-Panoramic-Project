@@ -18,9 +18,10 @@ env/
 .venv/
 .env
 
-# ----- IDE -----
+# ----- IDE & Agents -----
 .vscode/
 .idea/
+.agents/
 *.swp
 *.swo
 *~

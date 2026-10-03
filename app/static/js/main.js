@@ -1,6 +1,6 @@
 /* ============================================================
-   DentAI — Main JavaScript
-   Navigation toggle, flash message auto-dismiss, utilities
+   DentAI: Main JavaScript
+   Navigation toggle, modal control, keyboard handling, utilities
    ============================================================ */
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -11,20 +11,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (navToggle && navLinks) {
         navToggle.addEventListener('click', function() {
-            navLinks.classList.toggle('open');
+            const isOpened = navLinks.classList.toggle('active');
+            navToggle.setAttribute('aria-expanded', isOpened ? 'true' : 'false');
         });
 
         // Close nav when clicking outside
         document.addEventListener('click', function(e) {
             if (!navToggle.contains(e.target) && !navLinks.contains(e.target)) {
-                navLinks.classList.remove('open');
+                navLinks.classList.remove('active');
+                navToggle.setAttribute('aria-expanded', 'false');
             }
         });
 
         // Close nav when clicking a link
         navLinks.querySelectorAll('.nav-link').forEach(function(link) {
             link.addEventListener('click', function() {
-                navLinks.classList.remove('open');
+                navLinks.classList.remove('active');
+                navToggle.setAttribute('aria-expanded', 'false');
             });
         });
     }
@@ -34,42 +37,44 @@ document.addEventListener('DOMContentLoaded', function() {
     flashMessages.forEach(function(msg) {
         setTimeout(function() {
             msg.style.opacity = '0';
-            msg.style.transform = 'translateX(100px)';
-            setTimeout(function() { msg.remove(); }, 300);
+            msg.style.transition = 'opacity 300ms ease';
+            setTimeout(function() { msg.remove(); }, 320);
         }, 5000);
     });
 
-    // ===== Animate elements on scroll =====
-    const observerOptions = {
-        threshold: 0.1,
-        rootMargin: '0px 0px -50px 0px'
+    // ===== Global Modal Functions =====
+    window.showLogoutModal = function() {
+        const modal = document.getElementById('logoutModal');
+        if (modal) {
+            modal.classList.add('visible');
+        }
     };
 
-    const observer = new IntersectionObserver(function(entries) {
-        entries.forEach(function(entry) {
-            if (entry.isIntersecting) {
-                entry.target.style.opacity = '1';
-                entry.target.style.transform = 'translateY(0)';
-                observer.unobserve(entry.target);
+    window.hideLogoutModal = function() {
+        const modal = document.getElementById('logoutModal');
+        if (modal) {
+            modal.classList.remove('visible');
+        }
+    };
+
+    // Close modal on Escape key press (R-32)
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            const logoutModal = document.getElementById('logoutModal');
+            if (logoutModal && logoutModal.classList.contains('visible')) {
+                hideLogoutModal();
+            }
+        }
+    });
+
+    // Close modal on backdrop click
+    const logoutModal = document.getElementById('logoutModal');
+    if (logoutModal) {
+        logoutModal.addEventListener('click', function(e) {
+            if (e.target === this) {
+                hideLogoutModal();
             }
         });
-    }, observerOptions);
-
-    // Observe cards for entrance animation
-    document.querySelectorAll('.card, .stat-card').forEach(function(el) {
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(20px)';
-        el.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
-        observer.observe(el);
-    });
-
-    // ===== Confidence bar animation =====
-    document.querySelectorAll('.confidence-fill').forEach(function(bar) {
-        const width = bar.style.width;
-        bar.style.width = '0%';
-        setTimeout(function() {
-            bar.style.width = width;
-        }, 300);
-    });
+    }
 
 });

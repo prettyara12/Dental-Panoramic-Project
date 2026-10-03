@@ -1,32 +1,41 @@
 {% extends "base.html" %}
 
-{% block title %}Sign In — DentAI{% endblock %}
+{% block title %}DentAI: Sign In Autentikasi Pengguna{% endblock %}
 
 {% block content %}
-<section class="auth-section">
-    <div class="auth-card">
-        <div class="auth-header">
-            <span class="auth-icon">🔐</span>
-            <h1>Sign <span class="gradient-text">In</span></h1>
-            <p>Masuk ke akun Anda untuk memulai deteksi</p>
-        </div>
-
-        <form action="{{ url_for('auth.login') }}" method="POST">
-            <div class="form-group">
-                <label for="email" class="form-label">Email</label>
-                <input type="email" id="email" name="email" class="form-input" placeholder="nama@email.com" required>
+<section class="section">
+    <div class="container" style="max-width: 460px;">
+        <div class="card" style="box-shadow: var(--shadow-md);">
+            <div style="text-align: center; margin-bottom: var(--space-xl);">
+                <div class="modal-icon-wrapper" aria-hidden="true" style="margin: 0 auto var(--space-sm);">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                </div>
+                <h1 style="font-size: 1.5rem; margin-bottom: var(--space-2xs);">Masuk ke Akun</h1>
+                <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0;">
+                    Autentikasi untuk mengakses fitur deteksi dan rekam riwayat
+                </p>
             </div>
-            <div class="form-group">
-                <label for="password" class="form-label">Password</label>
-                <input type="password" id="password" name="password" class="form-input" placeholder="Masukkan password" required>
-            </div>
-            <button type="submit" class="btn btn-primary" style="width:100%; padding:16px;">
-                🔑 Sign In
-            </button>
-        </form>
 
-        <div class="auth-footer">
-            Belum punya akun? <a href="{{ url_for('auth.register') }}">Sign Up di sini</a>
+            <form action="{{ url_for('auth.login') }}" method="POST">
+                <div class="form-group">
+                    <label for="email" class="form-label">Alamat Email</label>
+                    <input type="email" id="email" name="email" class="form-input" placeholder="nama@institusi.ac.id" autocomplete="email" required>
+                </div>
+                <div class="form-group">
+                    <label for="password" class="form-label">Kata Sandi</label>
+                    <input type="password" id="password" name="password" class="form-input" placeholder="Masukkan kata sandi" autocomplete="current-password" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: var(--space-sm);">
+                    <span>Masuk ke Sistem</span>
+                </button>
+            </form>
+
+            <div style="text-align: center; margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--border-subtle); font-size: 0.88rem; color: var(--text-secondary);">
+                Belum memiliki akun? <a href="{{ url_for('auth.register') }}" style="font-weight: 600;">Daftar di sini</a>
+            </div>
         </div>
     </div>
 </section>

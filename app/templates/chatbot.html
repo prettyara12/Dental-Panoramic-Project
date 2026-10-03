@@ -1,53 +1,96 @@
 {% extends "base.html" %}
-{% block title %}DentAI — AI Chat{% endblock %}
+{% block title %}DentAI: Asisten Konsultasi Radiologi Gigi{% endblock %}
 
 {% block content %}
-<div class="chat-container">
-    <div style="text-align:center; margin-bottom:var(--space-md);">
-        <h2>🤖 Asisten <span class="gradient-text">AI Dental</span></h2>
-        <p style="color:var(--text-muted); font-size:0.9rem;">
-            Tanyakan apapun tentang hasil deteksi atau penyakit gigi
-        </p>
-    </div>
+<section class="section" style="padding-top: var(--space-md);">
+    <div class="container" style="max-width: 880px;">
+        <div style="text-align: center; margin-bottom: var(--space-lg);">
+            <span class="badge badge-clinical" style="margin-bottom: 4px;">Asisten Riset</span>
+            <h1>Konsultasi Cerdas Patologi Gigi</h1>
+            <p style="color: var(--text-secondary); max-width: 620px; margin: 0 auto; font-size: 0.92rem;">
+                Tanyakan interpretasi klinis mengenai hasil deteksi radiograf panoramik, klasifikasi karies, lesi periapikal, dan gigi impaksi.
+            </p>
+        </div>
 
-    <!-- Chat Messages -->
-    <div class="chat-messages" id="chatMessages">
-        <!-- Welcome message -->
-        <div class="chat-message ai">
-            <div class="chat-avatar">🤖</div>
-            <div class="chat-bubble">
-                <p>Halo! 👋 Saya asisten AI untuk analisis penyakit gigi.</p>
-                <p>Saya bisa membantu Anda:</p>
-                <ul>
-                    <li>Menjelaskan hasil deteksi dari citra X-ray</li>
-                    <li>Memberikan informasi tentang penyakit gigi yang terdeteksi</li>
-                    <li>Menyarankan tindakan lanjutan</li>
-                </ul>
-                <p>Silakan upload citra X-ray terlebih dahulu di halaman <strong>Deteksi</strong>, lalu tanyakan hasilnya di sini!</p>
+        <!-- Chat Container -->
+        <div class="chat-container">
+            <!-- Header bar -->
+            <div class="chat-header">
+                <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                    <div style="width: 10px; height: 10px; border-radius: 50%; background-color: var(--status-success);" title="Layanan aktif"></div>
+                    <span class="chat-header-title">DentAI Assistant (Gemini 2.5 Flash)</span>
+                </div>
+                <span class="badge badge-clinical">Mode Interaktif</span>
+            </div>
+
+            <!-- Chat Messages -->
+            <div class="chat-messages" id="chatMessages" role="log" aria-live="polite">
+                <!-- Welcome Message -->
+                <div class="chat-message ai">
+                    <div class="chat-avatar" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2C8.5 2 6 4.5 6 8c0 2.5 1 5.5 2 9 1 3.5 1.5 5 4 5s3-1.5 4-5c1-3.5 2-6.5 2-9 0-3.5-2.5-6-6-6z"/>
+                        </svg>
+                    </div>
+                    <div class="chat-bubble">
+                        <p style="font-weight: 600; margin-bottom: 4px; color: var(--brand-primary);">
+                            Selamat datang di Asisten Konsultasi DentAI.
+                        </p>
+                        <p>
+                            Saya dirancang untuk membantu Anda memahami temuan radiografik panoramik gigi, antara lain:
+                        </p>
+                        <ul style="margin: var(--space-xs) 0 var(--space-sm) var(--space-lg); line-height: 1.6;">
+                            <li>Penjelasan patologi <strong>Dental Caries</strong>, <strong>Periapical Lesion</strong>, dan <strong>Impacted Tooth</strong>.</li>
+                            <li>Interpretasi area aktivasi peta panas <strong>Grad-CAM</strong> pada citra.</li>
+                            <li>Referensi rekomendasi tindakan medis preventif dan kuratif.</li>
+                        </ul>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0;">
+                            Silakan ketik pertanyaan Anda di bawah, atau pilih topik cepat berikut:
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Suggestions -->
+            <div style="padding: var(--space-xs) var(--space-md); background-color: var(--bg-surface); border-top: 1px solid var(--border-subtle); display: flex; gap: var(--space-xs); overflow-x: auto;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Bagaimana cara kerja Grad-CAM dalam mendeteksi karies gigi?')">
+                    Cara Kerja Grad-CAM
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Apa perbedaan radiolusen lesi periapikal dengan karies?')">
+                    Karakteristik Lesi Periapikal
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Kapan gigi impaksi memerlukan tindakan odontektomi?')">
+                    Indikasi Odontektomi
+                </button>
+            </div>
+
+            <!-- Typing Indicator -->
+            <div class="typing-indicator" id="typingIndicator" role="status" aria-label="Asisten sedang memproses jawaban">
+                <div class="typing-dot"></div>
+                <div class="typing-dot"></div>
+                <div class="typing-dot"></div>
+                <span style="font-size: 0.8rem; color: var(--text-muted); margin-left: 6px;">Menyusun penjelasan klinis...</span>
+            </div>
+
+            <!-- Input Area -->
+            <div class="chat-input-area">
+                <input type="text"
+                       class="chat-input"
+                       id="chatInput"
+                       placeholder="Ketik pertanyaan klinis Anda di sini..."
+                       autocomplete="off"
+                       aria-label="Input pesan chat">
+                <button type="button" class="btn btn-primary" id="chatSend" onclick="sendMessage()" aria-label="Kirim pertanyaan">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="22" y1="2" x2="11" y2="13"/>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                    </svg>
+                    <span>Kirim</span>
+                </button>
             </div>
         </div>
     </div>
-
-    <!-- Typing Indicator -->
-    <div class="typing-indicator" id="typingIndicator">
-        <div class="typing-dot"></div>
-        <div class="typing-dot"></div>
-        <div class="typing-dot"></div>
-        <span>AI sedang mengetik...</span>
-    </div>
-
-    <!-- Input Area -->
-    <div class="chat-input-area">
-        <input type="text"
-               class="chat-input"
-               id="chatInput"
-               placeholder="Ketik pertanyaan Anda..."
-               autocomplete="off">
-        <button class="chat-send" id="chatSend" onclick="sendMessage()">
-            Kirim ➤
-        </button>
-    </div>
-</div>
+</section>
 {% endblock %}
 
 {% block scripts %}

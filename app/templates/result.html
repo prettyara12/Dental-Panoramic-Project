@@ -1,121 +1,263 @@
 {% extends "base.html" %}
-{% block title %}DentAI — Hasil Deteksi{% endblock %}
+{% block title %}DentAI: Laporan Hasil Deteksi Radiograf{% endblock %}
 
 {% block content %}
 <section class="section">
     <div class="container">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-xl); flex-wrap:wrap; gap:var(--space-md);">
+        <!-- Top Bar / Header -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xl); flex-wrap: wrap; gap: var(--space-md); padding-bottom: var(--space-md); border-bottom: 1px solid var(--border-subtle);">
             <div>
-                <h1 style="margin-bottom:var(--space-xs);">Hasil <span class="gradient-text">Deteksi</span></h1>
-                <p style="color:var(--text-secondary);">ID: <code style="font-family:var(--font-mono); color:var(--accent-primary);">{{ result_id }}</code></p>
+                <div style="display: flex; align-items: center; gap: var(--space-xs); margin-bottom: 4px;">
+                    <span class="badge badge-clinical">Hasil Analisis</span>
+                    <span class="text-mono" style="font-size: 0.85rem; color: var(--text-muted);">Ref: {{ result_id }}</span>
+                </div>
+                <h1>Laporan Pemeriksaan Radiografik</h1>
             </div>
-            <div style="display:flex; gap:var(--space-sm);">
-                <a href="{{ url_for('detection.upload_page') }}" class="btn btn-secondary">📤 Upload Baru</a>
-                <a href="{{ url_for('chatbot.chat_page') }}" class="btn btn-primary">🤖 Tanya AI</a>
+            <div style="display: flex; gap: var(--space-xs); flex-wrap: wrap;">
+                <a href="{{ url_for('detection.upload_page') }}" class="btn btn-secondary btn-sm">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    <span>Analisis Citra Baru</span>
+                </a>
+                <a href="{{ url_for('chatbot.chat_page') }}" class="btn btn-primary btn-sm">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                    <span>Konsultasi AI</span>
+                </a>
             </div>
         </div>
 
         {% if record %}
-        <!-- Stats -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-value">{{ record.disease_class|length if record.disease_class else 0 }}</div>
-                <div class="stat-label">Jenis Penyakit</div>
+        <!-- Primary Metrics Grid -->
+        <div class="diagnosis-grid">
+            <div class="metric-card">
+                <div class="metric-label">Patologi Teridentifikasi</div>
+                <div class="metric-value">{{ record.disease_class|length if record.disease_class else 0 }}</div>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Kategori lesi/anomali gigi</p>
             </div>
-            <div class="stat-card">
-                <div class="stat-value">{{ (record.confidence_score * 100)|round(1) if record.confidence_score else 0 }}%</div>
-                <div class="stat-label">Max Confidence</div>
+            <div class="metric-card">
+                <div class="metric-label">Tingkat Keyakinan Tertinggi</div>
+                <div class="metric-value">
+                    {{ (record.confidence_score * 100)|round(1) if record.confidence_score else 0 }}%
+                </div>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Max Detection Score</p>
             </div>
-            <div class="stat-card">
-                <div class="stat-value">{{ record.original_image.split('.')[-1]|upper }}</div>
-                <div class="stat-label">Format</div>
+            <div class="metric-card">
+                <div class="metric-label">Spesimen Citra</div>
+                <div class="metric-value" style="font-size: 1.15rem; word-break: break-all;">
+                    {{ record.original_image.split('/')[-1] if record.original_image else 'Citra Panoramik' }}
+                </div>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Format: {{ record.original_image.split('.')[-1]|upper if record.original_image else 'IMG' }}</p>
             </div>
         </div>
 
-        <!-- Visualizations -->
-        <div class="results-container">
-            <!-- Grad-CAM Image -->
-            <div>
-                <div class="result-image">
-                    <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_gradcam.jpg') }}"
-                         alt="Grad-CAM Visualization"
-                         onerror="this.parentElement.innerHTML='<div class=\'empty-state\' style=\'padding:var(--space-2xl)\'><div class=\'empty-state-icon\'>🖼️</div><p>Visualisasi tidak tersedia</p></div>'">
-                    <div class="result-image-label">🔥 Grad-CAM Heatmap + Deteksi</div>
+        <!-- Main Radiograph Viewer & Diagnosis Section -->
+        <div style="display: grid; grid-template-columns: 1fr; gap: var(--space-xl);">
+            <!-- Interactive Radiograph Viewer -->
+            <div class="viewer-container">
+                <div class="viewer-header">
+                    <div>
+                        <h3 style="font-size: 1.1rem; color: var(--text-primary); margin-bottom: 2px;">
+                            Inspeksi Radiografik Panoramik
+                        </h3>
+                        <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0;">
+                            Pilih mode tampilan untuk mengevaluasi anotasi lokalisasi dan aktivasi atensi Grad-CAM.
+                        </p>
+                    </div>
+                    <div class="viewer-tabs" role="tablist" aria-label="Mode Tampilan Radiograf">
+                        <button type="button" class="viewer-tab-btn active" id="tabGradcam" onclick="switchViewer('gradcam')" role="tab" aria-selected="true">
+                            Grad-CAM Heatmap
+                        </button>
+                        <button type="button" class="viewer-tab-btn" id="tabDetection" onclick="switchViewer('detection')" role="tab" aria-selected="false">
+                            Anotasi Deteksi
+                        </button>
+                        <button type="button" class="viewer-tab-btn" id="tabComparison" onclick="switchViewer('comparison')" role="tab" aria-selected="false">
+                            Matriks Komparasi
+                        </button>
+                    </div>
+                </div>
+
+                <div class="darkroom-viewport" id="viewportContainer">
+                    <img id="activeViewportImage"
+                         src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_gradcam.jpg') }}"
+                         alt="Visualisasi Radiograf Panoramik"
+                         onerror="handleImageFallback(this)">
+                </div>
+
+                <div class="viewport-toolbar">
+                    <span id="viewportModeLabel" class="badge badge-clinical">Mode: Grad-CAM Overlay</span>
+                    <span style="font-size: 0.78rem;">Konsol Resolusi Penuh (640x640)</span>
                 </div>
             </div>
 
-            <!-- Detection List -->
+            <!-- Pathologies Finding & Explanation -->
             <div>
-                <h3 style="margin-bottom:var(--space-lg);">Detail Temuan & Analisis</h3>
-
-                {% if record.disease_class %}
-                <!-- Class descriptions -->
-                <div style="margin-top:var(--space-xl);">
-                    {% for cls_name in record.disease_class %}
-                    <div class="card" style="margin-bottom:var(--space-md); padding:var(--space-md) var(--space-lg);">
-                        {% if cls_name == 'Dental Caries' %}
-                        <h4 style="color:var(--color-caries); margin-bottom:var(--space-xs);">🦷 Dental Caries</h4>
-                        <p class="card-description">Kerusakan struktur gigi oleh bakteri. Terlihat sebagai area gelap (radiolusen) pada X-ray. Perlu perawatan restorasi.</p>
-                        {% elif cls_name == 'Periapical Lesion' %}
-                        <h4 style="color:var(--color-periapical); margin-bottom:var(--space-xs);">🔴 Periapical Lesion</h4>
-                        <p class="card-description">Infeksi di ujung akar gigi, biasanya akibat karies lanjut. Area gelap di sekitar apeks akar. Perlu perawatan endodontik.</p>
-                        {% elif cls_name == 'Impacted Tooth' %}
-                        <h4 style="color:var(--color-impacted); margin-bottom:var(--space-xs);">⚠️ Impacted Tooth</h4>
-                        <p class="card-description">Gigi yang gagal erupsi ke posisi normal. Sering terjadi pada gigi bungsu. Mungkin perlu pencabutan bedah.</p>
-                        {% else %}
-                        <h4 style="margin-bottom:var(--space-xs);">{{ cls_name }}</h4>
-                        {% endif %}
+                <div class="card">
+                    <div class="card-header" style="display: flex; align-items: center; justify-content: space-between;">
+                        <div>
+                            <h3 class="card-title">Daftar Temuan Patologi</h3>
+                            <p class="card-subtitle">Klasifikasi lesi gigi yang terlokalisasi oleh sistem.</p>
+                        </div>
+                        <span class="badge badge-clinical">{{ record.disease_class|length if record.disease_class else 0 }} Lesi</span>
                     </div>
-                    {% endfor %}
+
+                    {% if record.disease_class and record.disease_class|length > 0 %}
+                    <div>
+                        {% for cls_name in record.disease_class %}
+                            {% if cls_name == 'Dental Caries' %}
+                            <div class="finding-item caries">
+                                <div class="finding-info">
+                                    <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                                        <span class="badge badge-caries">Karies Gigi</span>
+                                        <h4>Dental Caries</h4>
+                                    </div>
+                                    <p style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: 0;">
+                                        Demineralisasi struktur keras gigi (enamel/dentin). Terlihat sebagai area radiolusen (gelap) pada mahkota gigi.
+                                    </p>
+                                </div>
+                                <div class="finding-meta">
+                                    Status: Teridentifikasi
+                                </div>
+                            </div>
+                            {% elif cls_name == 'Periapical Lesion' %}
+                            <div class="finding-item periapical">
+                                <div class="finding-info">
+                                    <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                                        <span class="badge badge-periapical">Lesi Periapikal</span>
+                                        <h4>Periapical Lesion</h4>
+                                    </div>
+                                    <p style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: 0;">
+                                        Inflamasi dan destruksi tulang di sekitar apeks akar gigi akibat infeksi pulpa lanjut.
+                                    </p>
+                                </div>
+                                <div class="finding-meta">
+                                    Status: Teridentifikasi
+                                </div>
+                            </div>
+                            {% elif cls_name == 'Impacted Tooth' %}
+                            <div class="finding-item impacted">
+                                <div class="finding-info">
+                                    <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                                        <span class="badge badge-impacted">Gigi Impaksi</span>
+                                        <h4>Impacted Tooth</h4>
+                                    </div>
+                                    <p style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: 0;">
+                                        Gigi terhalang tumbuh normal ke lengkung rahang oleh tulang atau gigi tetangga (umum pada M3).
+                                    </p>
+                                </div>
+                                <div class="finding-meta">
+                                    Status: Teridentifikasi
+                                </div>
+                            </div>
+                            {% else %}
+                            <div class="finding-item">
+                                <div class="finding-info">
+                                    <h4>{{ cls_name }}</h4>
+                                    <p style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: 0;">
+                                        Temuan kondisi anomali struktur gigi.
+                                    </p>
+                                </div>
+                            </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="empty-state" style="padding: var(--space-xl) var(--space-md); border: none;">
+                        <div class="empty-icon-wrapper" style="background-color: var(--status-success-bg); color: var(--status-success);">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="20 6 9 17 4 12"/>
+                            </svg>
+                        </div>
+                        <h4 style="color: var(--status-success); margin-bottom: 4px;">Tidak Ditemukan Patologi</h4>
+                        <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0;">
+                            Berdasarkan ambang batas deteksi model, tidak terdeteksi karies, lesi periapikal, atau impaksi pada citra ini.
+                        </p>
+                    </div>
+                    {% endif %}
                 </div>
-                
+
+                <!-- Gemini AI Medical Consultation Panel -->
                 {% if record.gemini_analysis %}
-                <div class="card" style="margin-top:var(--space-xl); border-color:var(--accent-primary); background:rgba(99,102,241,0.05);">
-                    <h3 style="color:var(--accent-primary); margin-bottom:var(--space-md);">🤖 Analisis Gemini AI</h3>
-                    <div style="line-height:1.6;">
+                <div class="consultation-panel">
+                    <div class="consultation-header">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14h-2v-4h2zm0-6h-2V8h2z"/>
+                        </svg>
+                        <h3>Interpretasi Klinis Gemini AI</h3>
+                    </div>
+                    <div class="consultation-content">
                         {{ record.gemini_analysis | safe }}
                     </div>
+                    <div class="disclaimer-callout">
+                        <strong>Catatan Etik Penelitian:</strong> Uraian naratif ini merupakan sintesis asistif model bahasa besar (LLM) untuk konteks edukasi dan skripsi, bukan diagnosis definitif klinisi.
+                    </div>
                 </div>
                 {% endif %}
-
-                {% else %}
-                <div class="empty-state">
-                    <div class="empty-state-icon">✅</div>
-                    <p>Tidak ada penyakit gigi yang terdeteksi</p>
-                    <p style="font-size:0.85rem; margin-top:var(--space-sm);">Citra tampak normal berdasarkan analisis AI</p>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- Comparison Grid -->
-        <div style="margin-top:var(--space-2xl);">
-            <h3 style="margin-bottom:var(--space-lg);">Perbandingan Grad-CAM Per Kelas</h3>
-            <div class="result-image">
-                <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_comparison.jpg') }}"
-                     alt="Grad-CAM Comparison"
-                     onerror="this.style.display='none'">
-                <div class="result-image-label">Original | Dental Caries | Periapical Lesion | Impacted Tooth</div>
             </div>
         </div>
 
         {% else %}
-        <!-- No record found -->
+        <!-- Empty / Not Found State (R-27) -->
         <div class="empty-state">
-            <div class="empty-state-icon">🔍</div>
-            <h3 style="margin-bottom:var(--space-sm);">Record Tidak Ditemukan</h3>
-            <p>ID deteksi "{{ result_id }}" tidak ditemukan di database.</p>
-            <a href="{{ url_for('detection.upload_page') }}" class="btn btn-primary" style="margin-top:var(--space-lg);">📤 Upload Citra Baru</a>
+            <div class="empty-icon-wrapper">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"/>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+            </div>
+            <h3 class="empty-title">Data Rekam Deteksi Tidak Ditemukan</h3>
+            <p class="empty-desc">
+                ID pemeriksaan "{{ result_id }}" tidak terdaftar pada basis data riwayat.
+            </p>
+            <a href="{{ url_for('detection.upload_page') }}" class="btn btn-primary">
+                Kembali ke Form Unggah
+            </a>
         </div>
         {% endif %}
-
-        <!-- Disclaimer -->
-        <div class="card" style="margin-top:var(--space-2xl); border-color:rgba(251,191,36,0.3); background:rgba(251,191,36,0.05);">
-            <p style="color:var(--warning); font-size:0.9rem;">
-                ⚠️ <strong>Disclaimer:</strong> Hasil ini dihasilkan oleh model AI dan bukan merupakan diagnosis medis resmi.
-                Selalu konsultasikan temuan ini dengan dokter gigi profesional untuk evaluasi klinis yang akurat.
-            </p>
-        </div>
     </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const baseUrl = "{{ url_for('detection.serve_result_file', filename=result_id) }}";
+    const imageElement = document.getElementById('activeViewportImage');
+    const modeLabel = document.getElementById('viewportModeLabel');
+
+    const viewUrls = {
+        gradcam: baseUrl + "/result_gradcam.jpg",
+        detection: baseUrl + "/result_detection.jpg",
+        comparison: baseUrl + "/result_comparison.jpg"
+    };
+
+    function switchViewer(mode) {
+        // Reset tab buttons
+        document.getElementById('tabGradcam').classList.remove('active');
+        document.getElementById('tabDetection').classList.remove('active');
+        document.getElementById('tabComparison').classList.remove('active');
+
+        if (mode === 'gradcam') {
+            document.getElementById('tabGradcam').classList.add('active');
+            imageElement.src = viewUrls.gradcam;
+            modeLabel.textContent = "Mode: Grad-CAM Explainability Heatmap";
+        } else if (mode === 'detection') {
+            document.getElementById('tabDetection').classList.add('active');
+            imageElement.src = viewUrls.detection;
+            modeLabel.textContent = "Mode: Bounding Box & Class Confidence";
+        } else if (mode === 'comparison') {
+            document.getElementById('tabComparison').classList.add('active');
+            imageElement.src = viewUrls.comparison;
+            modeLabel.textContent = "Mode: Matriks Komparasi Multi-Kelas";
+        }
+    }
+
+    function handleImageFallback(img) {
+        // If comparison or detection not generated, fallback gracefully
+        img.alt = "Citra tidak tersedia pada mode ini";
+    }
+</script>
 {% endblock %}
