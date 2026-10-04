@@ -120,6 +120,24 @@ def overlay_heatmap(
     return overlay_rgb
 
 
+def create_pure_heatmap(
+    heatmap: np.ndarray,
+    colormap: str = GRADCAM_COLORMAP,
+) -> np.ndarray:
+    """
+    Buat citra heatmap Grad-CAM murni (tanpa superposisi citra panoramik).
+
+    Args:
+        heatmap: Grad-CAM heatmap (H, W), float32, range [0, 1].
+        colormap: Nama colormap ("jet", "hot", dll).
+
+    Returns:
+        Citra RGB (H, W, 3), uint8.
+    """
+    colored_bgr = apply_colormap(heatmap, colormap)
+    return cv2.cvtColor(colored_bgr, cv2.COLOR_BGR2RGB)
+
+
 def draw_detections(
     image: np.ndarray,
     detections: np.ndarray,
@@ -187,6 +205,7 @@ def create_gradcam_visualization(
     alpha: float = GRADCAM_ALPHA,
     colormap: str = GRADCAM_COLORMAP,
     class_names: Any = None,
+    label_prefix: str = "Deteksi & Grad-CAM",
 ) -> np.ndarray:
     """
     Buat visualisasi Grad-CAM lengkap: overlay + deteksi.
@@ -204,6 +223,7 @@ def create_gradcam_visualization(
         alpha: Transparansi overlay.
         colormap: Nama colormap.
         class_names: Mapping nama kelas (dict atau list).
+        label_prefix: Prefix teks label visualisasi.
 
     Returns:
         Citra visualisasi (H, W, 3), RGB, uint8.
@@ -218,15 +238,31 @@ def create_gradcam_visualization(
     # Step 3: Label kelas target (pojok kiri atas)
     if target_class is not None:
         cls_name = get_class_name(class_names, target_class)
-        label = f"Grad-CAM: {cls_name}"
+        cls_name_display = cls_name.title() if isinstance(cls_name, str) else str(cls_name)
+        label = f"{label_prefix}: {cls_name_display}"
+    elif label_prefix:
+        label = label_prefix
+    else:
+        label = None
+
+    if label:
         vis_bgr = cv2.cvtColor(vis, cv2.COLOR_RGB2BGR)
+        font_scale = 0.8
+        thickness = 2
+        # Pastikan ukuran teks muat dalam lebar citra
+        while font_scale > 0.4:
+            text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, thickness)[0]
+            if text_size[0] <= vis_bgr.shape[1] - 20:
+                break
+            font_scale -= 0.05
+
         cv2.putText(
             vis_bgr, label,
             (10, 30),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
+            font_scale,
             (255, 255, 255),
-            2,
+            thickness,
             cv2.LINE_AA,
         )
         vis = cv2.cvtColor(vis_bgr, cv2.COLOR_BGR2RGB)
@@ -245,7 +281,7 @@ def create_comparison_grid(
     """
     Buat grid perbandingan Grad-CAM untuk semua kelas.
 
-    Layout: [Original | Class 0 | Class 1 | Class 2]
+    Layout: [Original (Murni tanpa bbox) | Class 0 | Class 1 | Class 2]
 
     Args:
         image: Citra asli (H, W, 3), RGB, uint8.
@@ -260,19 +296,16 @@ def create_comparison_grid(
     """
     panels = []
 
-    # Panel 1: Citra asli dengan deteksi
-    if detections is not None and len(detections) > 0:
-        original = draw_detections(image, detections, class_names=class_names)
-    else:
-        original = image.copy()
+    # Panel 1: Citra rontgen panoramik asli MURNI tanpa bounding box
+    original = image.copy()
 
     # Tambahkan label "Original"
     orig_bgr = cv2.cvtColor(original, cv2.COLOR_RGB2BGR)
     cv2.putText(orig_bgr, "Original", (10, 30),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
     panels.append(cv2.cvtColor(orig_bgr, cv2.COLOR_BGR2RGB))
 
-    # Panel per kelas
+    # Panel per kelas: Menggabungkan Heatmap Overlay + Bounding Box Deteksi
     for cls_id in sorted(heatmaps.keys()):
         hm = heatmaps[cls_id]
         vis = create_gradcam_visualization(
@@ -282,6 +315,7 @@ def create_comparison_grid(
             alpha=alpha,
             colormap=colormap,
             class_names=class_names,
+            label_prefix="Deteksi & Grad-CAM",
         )
         panels.append(vis)
 

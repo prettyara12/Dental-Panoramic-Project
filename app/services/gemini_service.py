@@ -215,8 +215,15 @@ Detail per deteksi:
             ctx_parts.append(f"ID Pemeriksaan: {detection_context['result_id']}")
 
         # Doctor name
-        doc_name = detection_context.get("user_name", "Dokter")
-        ctx_parts.append(f"Dokter Pemeriksa: drg. {doc_name}")
+        raw_name = (detection_context.get("user_name") or "").strip()
+        if raw_name and raw_name.lower() != "dokter":
+            if not raw_name.lower().startswith("drg"):
+                doc_name = f"drg. {raw_name}"
+            else:
+                doc_name = raw_name
+        else:
+            doc_name = "Dokter Gigi Pemeriksa"
+        ctx_parts.append(f"Dokter Pemeriksa: {doc_name}")
 
         # Disease classes / findings
         classes = detection_context.get("disease_class") or detection_context.get("classes_found")

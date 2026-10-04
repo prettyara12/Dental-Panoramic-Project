@@ -176,6 +176,8 @@ def run_detection():
 
     # Simpan ke database
     if result["success"]:
+        # Sertakan nama user dari session untuk sapaan klinis Gemini AI
+        result["user_name"] = session.get("user_name", "")
         # Get Gemini Explanation
         gemini = _get_gemini_service()
         explanation = gemini.explain_detection(result)
@@ -263,4 +265,29 @@ def delete_detection(result_id: str):
 def serve_result_file(filename: str):
     """Serve file hasil deteksi (gambar visualisasi)."""
     results_dir = UPLOAD_FOLDER / "results"
+    target_path = results_dir / filename
+
+    if not target_path.exists():
+        # Fallback alias antara result_detection.jpg (singular) dan result_detections.jpg (plural)
+        if filename.endswith("result_detection.jpg"):
+            alt_filename = filename[:-20] + "result_detections.jpg"
+            if (results_dir / alt_filename).exists():
+                return send_from_directory(str(results_dir), alt_filename)
+        elif filename.endswith("result_detections.jpg"):
+            alt_filename = filename[:-21] + "result_detection.jpg"
+            if (results_dir / alt_filename).exists():
+                return send_from_directory(str(results_dir), alt_filename)
+        elif filename.endswith("result_gradcam_overlay.jpg"):
+            alt_filename = filename.replace("result_gradcam_overlay.jpg", "result_gradcam.jpg")
+            if (results_dir / alt_filename).exists():
+                return send_from_directory(str(results_dir), alt_filename)
+        elif filename.endswith("result_gradcam.jpg"):
+            alt_filename = filename.replace("result_gradcam.jpg", "result_gradcam_overlay.jpg")
+            if (results_dir / alt_filename).exists():
+                return send_from_directory(str(results_dir), alt_filename)
+        elif "result_comparison_" in filename and filename.endswith(".jpg"):
+            base_comp = filename[:filename.rfind("result_comparison_")] + "result_comparison.jpg"
+            if (results_dir / base_comp).exists():
+                return send_from_directory(str(results_dir), base_comp)
+
     return send_from_directory(str(results_dir), filename)

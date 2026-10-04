@@ -91,12 +91,69 @@ class SupabaseService:
         if not self.is_connected:
             return None
         try:
-            res = self.client.table("users").select("id, fullname, email, created_at").eq("id", user_id).limit(1).execute()
+            res = self.client.table("users").select("id, fullname, email, avatar_url, created_at, updated_at").eq("id", user_id).limit(1).execute()
             if res.data:
                 return res.data[0]
             return None
         except Exception:
             return None
+
+    def update_profile(self, user_id: str, fullname: str, avatar_url: Optional[str] = None) -> Dict[str, Any]:
+        """Perbarui data profil pengguna (nama lengkap dan/atau foto profil)."""
+        if not self.is_connected:
+            return {"success": False, "message": "Database tidak terhubung."}
+        try:
+            update_data = {
+                "fullname": fullname.strip(),
+                "updated_at": datetime.now().isoformat(),
+            }
+            if avatar_url is not None:
+                update_data["avatar_url"] = avatar_url
+
+            res = self.client.table("users").update(update_data).eq("id", user_id).execute()
+            if res.data:
+                user = res.data[0]
+                user.pop("password", None)
+                return {"success": True, "user": user}
+            return {"success": False, "message": "Gagal memperbarui profil pengguna."}
+        except Exception as e:
+            return {"success": False, "message": str(e)}
+
+    def update_password(self, user_id: str, current_password: str, new_password: str) -> Dict[str, Any]:
+        """Perbarui password pengguna setelah verifikasi password saat ini."""
+        if not self.is_connected:
+            return {"success": False, "message": "Database tidak terhubung."}
+        try:
+            res = self.client.table("users").select("id, password").eq("id", user_id).limit(1).execute()
+            if not res.data:
+                return {"success": False, "message": "Pengguna tidak ditemukan."}
+
+            user = res.data[0]
+            if not check_password_hash(user["password"], current_password):
+                return {"success": False, "message": "Password saat ini tidak sesuai."}
+
+            new_hashed = generate_password_hash(new_password)
+            upd = self.client.table("users").update({
+                "password": new_hashed,
+                "updated_at": datetime.now().isoformat(),
+            }).eq("id", user_id).execute()
+
+            if upd.data:
+                return {"success": True, "message": "Password berhasil diperbarui."}
+            return {"success": False, "message": "Gagal menyimpan password baru."}
+        except Exception as e:
+            return {"success": False, "message": str(e)}
+
+    def get_user_stats(self, user_id: str) -> Dict[str, Any]:
+        """Ambil statistik aktivitas pemeriksaan klinis pengguna."""
+        if not self.is_connected:
+            return {"total_examinations": 0}
+        try:
+            res = self.client.table("history").select("id", count="exact").eq("user_id", user_id).execute()
+            count = res.count if hasattr(res, "count") and res.count is not None else len(res.data or [])
+            return {"total_examinations": count}
+        except Exception:
+            return {"total_examinations": 0}
 
     # ===== History Methods =====
 
@@ -227,3 +284,14 @@ class SupabaseService:
                 print(f"[SupabaseService] Delete error: {e}")
                 return False
         return False
+
+
+_supabase_instance = None
+
+def get_supabase_service() -> SupabaseService:
+    """Helper singleton untuk mengakses instance SupabaseService."""
+    global _supabase_instance
+    if _supabase_instance is None:
+        _supabase_instance = SupabaseService()
+    return _supabase_instance
+

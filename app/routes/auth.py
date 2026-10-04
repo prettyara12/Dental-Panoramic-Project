@@ -25,6 +25,14 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+import os
+import time
+from pathlib import Path
+from werkzeug.utils import secure_filename
+
+AVATARS_FOLDER = Path("app/static/uploads/avatars")
+ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if "user_id" in session:
@@ -44,6 +52,7 @@ def login():
         if result["success"]:
             session["user_id"] = result["user"]["id"]
             session["user_name"] = result["user"]["fullname"]
+            session["avatar_url"] = result["user"].get("avatar_url") or ""
             flash("Login berhasil!", "success")
             return redirect(url_for("detection.upload_page"))
         else:
@@ -80,5 +89,98 @@ def register():
 def logout():
     session.pop("user_id", None)
     session.pop("user_name", None)
+    session.pop("avatar_url", None)
     flash("Anda berhasil logout.", "success")
     return redirect(url_for("auth.login"))
+
+
+@auth_bp.route("/profile", methods=["GET", "POST"])
+@login_required
+def profile():
+    """Halaman manajemen profil dokter."""
+    db = get_supabase_service()
+    user_id = session.get("user_id")
+
+    if request.method == "POST":
+        fullname = (request.form.get("fullname") or "").strip()
+        if not fullname:
+            flash("Nama lengkap tidak boleh kosong.", "error")
+            return redirect(url_for("auth.profile"))
+
+        avatar_url = None
+        # Proses unggah foto profil jika ada
+        if "avatar" in request.files:
+            file = request.files["avatar"]
+            if file and file.filename:
+                ext = Path(file.filename).suffix.lower()
+                if ext not in ALLOWED_AVATAR_EXTENSIONS:
+                    flash("Format file foto tidak didukung. Gunakan JPG, PNG, atau WEBP.", "error")
+                    return redirect(url_for("auth.profile"))
+
+                AVATARS_FOLDER.mkdir(parents=True, exist_ok=True)
+                timestamp = int(time.time())
+                safe_name = f"avatar_{user_id[:8]}_{timestamp}{ext}"
+                target_path = AVATARS_FOLDER / safe_name
+                file.save(str(target_path))
+                avatar_url = f"/static/uploads/avatars/{safe_name}"
+
+        res = db.update_profile(user_id, fullname=fullname, avatar_url=avatar_url)
+        if res.get("success"):
+            session["user_name"] = fullname
+            if avatar_url:
+                session["avatar_url"] = avatar_url
+            flash("Data profil dokter berhasil diperbarui.", "success")
+        else:
+            flash(f"Gagal memperbarui profil: {res.get('message', 'Terjadi kesalahan')}", "error")
+
+        return redirect(url_for("auth.profile"))
+
+    # GET method
+    user = db.get_user_by_id(user_id)
+    if not user:
+        flash("Data pengguna tidak ditemukan.", "error")
+        return redirect(url_for("auth.logout"))
+
+    stats = db.get_user_stats(user_id)
+    # Sinkronisasi session avatar_url dengan db
+    if user.get("avatar_url"):
+        session["avatar_url"] = user.get("avatar_url")
+
+    return render_template(
+        "profile.html",
+        user=user,
+        stats=stats,
+    )
+
+
+@auth_bp.route("/profile/password", methods=["POST"])
+@login_required
+def change_password():
+    """Perbarui kata sandi akun dokter."""
+    db = get_supabase_service()
+    user_id = session.get("user_id")
+
+    current_password = request.form.get("current_password") or ""
+    new_password = request.form.get("new_password") or ""
+    confirm_password = request.form.get("confirm_password") or ""
+
+    if not current_password or not new_password or not confirm_password:
+        flash("Semua kolom kata sandi wajib diisi.", "error")
+        return redirect(url_for("auth.profile"))
+
+    if new_password != confirm_password:
+        flash("Konfirmasi kata sandi baru tidak sesuai.", "error")
+        return redirect(url_for("auth.profile"))
+
+    if len(new_password) < 6:
+        flash("Kata sandi baru minimal 6 karakter.", "error")
+        return redirect(url_for("auth.profile"))
+
+    res = db.update_password(user_id, current_password, new_password)
+    if res.get("success"):
+        flash("Kata sandi berhasil diperbarui.", "success")
+    else:
+        flash(res.get("message", "Gagal memperbarui kata sandi."), "error")
+
+    return redirect(url_for("auth.profile"))
+

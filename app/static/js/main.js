@@ -32,6 +32,48 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // ===== User Profile Dropdown Navigation =====
+    const navUserBtn = document.getElementById('navUserBtn');
+    const navUserMenu = document.getElementById('navUserMenu');
+    const navUserDropdown = document.getElementById('navUserDropdown');
+
+    if (navUserBtn && navUserMenu) {
+        navUserBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const isOpen = navUserMenu.classList.toggle('show');
+            navUserBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            navUserBtn.classList.toggle('active', isOpen);
+        });
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function(e) {
+            if (navUserDropdown && !navUserDropdown.contains(e.target)) {
+                navUserMenu.classList.remove('show');
+                navUserBtn.setAttribute('aria-expanded', 'false');
+                navUserBtn.classList.remove('active');
+            }
+        });
+
+        // Close dropdown when pressing Escape (R-32)
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && navUserMenu.classList.contains('show')) {
+                navUserMenu.classList.remove('show');
+                navUserBtn.setAttribute('aria-expanded', 'false');
+                navUserBtn.classList.remove('active');
+                navUserBtn.focus();
+            }
+        });
+
+        // Close dropdown when clicking any item inside menu
+        navUserMenu.querySelectorAll('.nav-user-menu-item').forEach(function(item) {
+            item.addEventListener('click', function() {
+                navUserMenu.classList.remove('show');
+                navUserBtn.setAttribute('aria-expanded', 'false');
+                navUserBtn.classList.remove('active');
+            });
+        });
+    }
+
     // ===== Auto-dismiss Flash Messages =====
     const flashMessages = document.querySelectorAll('.flash-message');
     flashMessages.forEach(function(msg) {

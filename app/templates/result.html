@@ -69,11 +69,11 @@
                         </p>
                     </div>
                     <div class="viewer-tabs" role="tablist" aria-label="Mode Tampilan Radiograf">
-                        <button type="button" class="viewer-tab-btn active" id="tabGradcam" onclick="switchViewer('gradcam')" role="tab" aria-selected="true">
-                            Grad-CAM Heatmap
+                        <button type="button" class="viewer-tab-btn active" id="tabDetection" onclick="switchViewer('detection')" role="tab" aria-selected="true">
+                            Deteksi Bounding Box
                         </button>
-                        <button type="button" class="viewer-tab-btn" id="tabDetection" onclick="switchViewer('detection')" role="tab" aria-selected="false">
-                            Anotasi Deteksi
+                        <button type="button" class="viewer-tab-btn" id="tabGradcam" onclick="switchViewer('gradcam')" role="tab" aria-selected="false">
+                            Visualisasi Grad-CAM
                         </button>
                         <button type="button" class="viewer-tab-btn" id="tabComparison" onclick="switchViewer('comparison')" role="tab" aria-selected="false">
                             Matriks Komparasi
@@ -81,16 +81,138 @@
                     </div>
                 </div>
 
-                <div class="darkroom-viewport" id="viewportContainer">
-                    <img id="activeViewportImage"
-                         src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_gradcam.jpg') }}"
-                         data-base-url="{{ url_for('detection.serve_result_file', filename=result_id) }}"
-                         alt="Visualisasi Radiograf Panoramik"
-                         onerror="handleImageFallback(this)">
+                <!-- Single Viewport (Detection / Comparison) -->
+                <div id="singleViewportContainer" style="display: block;">
+                    <div class="darkroom-viewport" id="viewportContainer">
+                        <img id="activeViewportImage"
+                             src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_detections.jpg') }}"
+                             data-base-url="{{ url_for('detection.serve_result_file', filename=result_id) }}"
+                             alt="Visualisasi Deteksi Bounding Box"
+                             onerror="handleImageFallback(this)">
+                    </div>
+                </div>
+
+                <!-- Dual Viewport for Grad-CAM (Overlay + Pure Heatmap + Scale) -->
+                <div id="gradcamViewportContainer" class="gradcam-dual-container" style="display: none;">
+                    <!-- 1. Grad-CAM Overlay (Gambar 3) -->
+                    <div class="gradcam-subcard">
+                        <div class="gradcam-subcard-header">
+                            <div>
+                                <h4 class="gradcam-subcard-title">
+                                    <span class="badge badge-clinical">1</span>
+                                    <span>Grad-CAM Overlay</span>
+                                </h4>
+                                <p class="gradcam-subcard-desc">Superimposisi peta panas atensi pada citra rontgen panoramik asli (tanpa bounding box).</p>
+                            </div>
+                            <span class="badge badge-clinical" style="font-size: 0.72rem;">Panoramik + Heatmap</span>
+                        </div>
+                        <div class="darkroom-viewport">
+                            <img id="gradcamOverlayImage"
+                                 src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_gradcam_overlay.jpg') }}"
+                                 alt="Grad-CAM Overlay"
+                                 onerror="handleGradcamOverlayFallback(this)">
+                        </div>
+                    </div>
+
+                    <!-- 2. Grad-CAM Pure Heatmap (Gambar 4) -->
+                    <div class="gradcam-subcard">
+                        <div class="gradcam-subcard-header">
+                            <div>
+                                <h4 class="gradcam-subcard-title">
+                                    <span class="badge badge-clinical">2</span>
+                                    <span>Grad-CAM Heatmap</span>
+                                </h4>
+                                <p class="gradcam-subcard-desc">Peta aktivasi gradien murni (feature activation map) yang menyoroti area fokus model.</p>
+                            </div>
+                            <span class="badge badge-clinical" style="font-size: 0.72rem;">Aktivasi Murni</span>
+                        </div>
+                        <div class="darkroom-viewport">
+                            <img id="gradcamHeatmapImage"
+                                 src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_gradcam_heatmap.jpg') }}"
+                                 alt="Grad-CAM Heatmap Murni"
+                                 onerror="handleGradcamHeatmapFallback(this)">
+                        </div>
+                    </div>
+
+                    <!-- 3. Skala Intensitas Grad-CAM (Referensi Poster) -->
+                    <div class="gradcam-intensity-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-xs);">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--brand-primary, #0284c7);">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <line x1="12" y1="16" x2="12" y2="12"/>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"/>
+                                </svg>
+                                <span style="font-weight: 700; font-size: 0.88rem; color: var(--text-primary);">Skala Intensitas Visualisasi Grad-CAM</span>
+                            </div>
+                            <span class="badge" style="font-size: 0.72rem; background: #e0f2fe; color: #0369a1;">Colormap: JET</span>
+                        </div>
+                        
+                        <div class="gradcam-gradient-bar"></div>
+                        
+                        <div class="gradcam-scale-labels">
+                            <span><strong>0.0 / Rendah</strong> (Kontribusi Fitur Kecil)</span>
+                            <span><strong>0.5 / Sedang</strong></span>
+                            <span><strong>1.0 / Tinggi</strong> (Kontribusi Fitur Signifikan)</span>
+                        </div>
+
+                        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 8px 0 0 0; line-height: 1.4;">
+                            * Area berwarna merah dan kuning menunjukkan bobot aktivasi gradien tertinggi yang paling dominan mempengaruhi keputusan model dalam mendeteksi dan mengklasifikasikan patologi gigi.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Matriks Komparasi Viewport (Stacked Per-Patologi Teridentifikasi) -->
+                <div id="comparisonViewportContainer" class="gradcam-dual-container" style="display: none;">
+                    {% if record.disease_class and record.disease_class|length > 0 %}
+                        {% for cls_name in record.disease_class %}
+                        <div class="gradcam-subcard">
+                            <div class="gradcam-subcard-header">
+                                <div>
+                                    <h4 class="gradcam-subcard-title">
+                                        <span class="badge badge-clinical">{{ loop.index }}</span>
+                                        <span>Komparasi: {{ cls_name }}</span>
+                                    </h4>
+                                    <p class="gradcam-subcard-desc">
+                                        Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Kanan: Superimposisi Deteksi &amp; Grad-CAM: {{ cls_name }}
+                                    </p>
+                                </div>
+                                <span class="badge badge-clinical" style="font-size: 0.72rem;">2-Panel Komparasi</span>
+                            </div>
+                            <div class="darkroom-viewport">
+                                <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_comparison_' + loop.index0|string + '.jpg') }}"
+                                     data-fallback-url="{{ url_for('detection.serve_result_file', filename=result_id + '/result_comparison.jpg') }}"
+                                     alt="Matriks Komparasi {{ cls_name }}"
+                                     onerror="handleComparisonFallback(this)">
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <!-- Jika tidak ada patologi terdeteksi -->
+                        <div class="gradcam-subcard">
+                            <div class="gradcam-subcard-header">
+                                <div>
+                                    <h4 class="gradcam-subcard-title">
+                                        <span class="badge badge-clinical">1</span>
+                                        <span>Komparasi: Normal (Tanpa Patologi Terdeteksi)</span>
+                                    </h4>
+                                    <p class="gradcam-subcard-desc">
+                                        Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Kanan: Hasil Inferensi Model
+                                    </p>
+                                </div>
+                                <span class="badge badge-clinical" style="font-size: 0.72rem;">2-Panel Komparasi</span>
+                            </div>
+                            <div class="darkroom-viewport">
+                                <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_comparison.jpg') }}"
+                                     alt="Matriks Komparasi Normal"
+                                     onerror="handleImageFallback(this)">
+                            </div>
+                        </div>
+                    {% endif %}
                 </div>
 
                 <div class="viewport-toolbar">
-                    <span id="viewportModeLabel" class="badge badge-clinical">Mode: Grad-CAM Overlay</span>
+                    <span id="viewportModeLabel" class="badge badge-clinical">Mode: Deteksi Bounding Box</span>
                     <span style="font-size: 0.78rem;">Konsol Resolusi Penuh (640x640)</span>
                 </div>
             </div>
@@ -344,37 +466,118 @@
     const imageElement = document.getElementById('activeViewportImage');
     const baseUrl = (imageElement && imageElement.dataset.baseUrl) || '';
     const modeLabel = document.getElementById('viewportModeLabel');
+    const singleContainer = document.getElementById('singleViewportContainer');
+    const gradcamContainer = document.getElementById('gradcamViewportContainer');
+    const comparisonContainer = document.getElementById('comparisonViewportContainer');
 
     const viewUrls = {
-        gradcam: baseUrl + "/result_gradcam.jpg",
-        detection: baseUrl + "/result_detection.jpg",
+        detection: baseUrl + "/result_detections.jpg",
+        gradcam_overlay: baseUrl + "/result_gradcam_overlay.jpg",
+        gradcam_heatmap: baseUrl + "/result_gradcam_heatmap.jpg",
         comparison: baseUrl + "/result_comparison.jpg"
     };
 
     function switchViewer(mode) {
-        // Reset tab buttons
-        document.getElementById('tabGradcam').classList.remove('active');
-        document.getElementById('tabDetection').classList.remove('active');
-        document.getElementById('tabComparison').classList.remove('active');
+        const tabDetection = document.getElementById('tabDetection');
+        const tabGradcam = document.getElementById('tabGradcam');
+        const tabComparison = document.getElementById('tabComparison');
 
-        if (mode === 'gradcam') {
-            document.getElementById('tabGradcam').classList.add('active');
-            imageElement.src = viewUrls.gradcam;
-            modeLabel.textContent = "Mode: Grad-CAM Explainability Heatmap";
-        } else if (mode === 'detection') {
-            document.getElementById('tabDetection').classList.add('active');
-            imageElement.src = viewUrls.detection;
-            modeLabel.textContent = "Mode: Bounding Box & Class Confidence";
+        // Reset tab buttons
+        if (tabDetection) {
+            tabDetection.classList.remove('active');
+            tabDetection.setAttribute('aria-selected', 'false');
+        }
+        if (tabGradcam) {
+            tabGradcam.classList.remove('active');
+            tabGradcam.setAttribute('aria-selected', 'false');
+        }
+        if (tabComparison) {
+            tabComparison.classList.remove('active');
+            tabComparison.setAttribute('aria-selected', 'false');
+        }
+
+        if (imageElement) {
+            imageElement.dataset.fallbackTried = "";
+        }
+
+        if (mode === 'detection') {
+            if (tabDetection) {
+                tabDetection.classList.add('active');
+                tabDetection.setAttribute('aria-selected', 'true');
+            }
+            if (singleContainer) singleContainer.style.display = 'block';
+            if (gradcamContainer) gradcamContainer.style.display = 'none';
+            if (comparisonContainer) comparisonContainer.style.display = 'none';
+            if (imageElement) imageElement.src = viewUrls.detection;
+            if (modeLabel) modeLabel.textContent = "Mode: Deteksi Bounding Box & Confidence";
+        } else if (mode === 'gradcam') {
+            if (tabGradcam) {
+                tabGradcam.classList.add('active');
+                tabGradcam.setAttribute('aria-selected', 'true');
+            }
+            if (singleContainer) singleContainer.style.display = 'none';
+            if (gradcamContainer) gradcamContainer.style.display = 'flex';
+            if (comparisonContainer) comparisonContainer.style.display = 'none';
+            if (modeLabel) modeLabel.textContent = "Mode: Visualisasi Grad-CAM (Overlay & Heatmap)";
         } else if (mode === 'comparison') {
-            document.getElementById('tabComparison').classList.add('active');
-            imageElement.src = viewUrls.comparison;
-            modeLabel.textContent = "Mode: Matriks Komparasi Multi-Kelas";
+            if (tabComparison) {
+                tabComparison.classList.add('active');
+                tabComparison.setAttribute('aria-selected', 'true');
+            }
+            if (singleContainer) singleContainer.style.display = 'none';
+            if (gradcamContainer) gradcamContainer.style.display = 'none';
+            if (comparisonContainer) comparisonContainer.style.display = 'flex';
+            if (modeLabel) modeLabel.textContent = "Mode: Matriks Komparasi Per-Patologi Teridentifikasi";
         }
     }
 
     function handleImageFallback(img) {
-        // If comparison or detection not generated, fallback gracefully
+        // Coba alternatif singular/plural jika salah satu gagal dimuat
+        if (!img.dataset.fallbackTried) {
+            img.dataset.fallbackTried = "true";
+            if (img.src.includes("/result_detection.jpg")) {
+                img.src = img.src.replace("/result_detection.jpg", "/result_detections.jpg");
+                return;
+            } else if (img.src.includes("/result_detections.jpg")) {
+                img.src = img.src.replace("/result_detections.jpg", "/result_detection.jpg");
+                return;
+            }
+        }
         img.alt = "Citra tidak tersedia pada mode ini";
+    }
+
+    function handleGradcamOverlayFallback(img) {
+        if (!img.dataset.fallbackTried) {
+            img.dataset.fallbackTried = "true";
+            if (img.src.includes("/result_gradcam_overlay.jpg")) {
+                img.src = img.src.replace("/result_gradcam_overlay.jpg", "/result_gradcam.jpg");
+                return;
+            }
+        }
+        img.alt = "Citra Grad-CAM Overlay tidak tersedia";
+    }
+
+    function handleGradcamHeatmapFallback(img) {
+        if (!img.dataset.fallbackTried) {
+            img.dataset.fallbackTried = "true";
+            if (img.src.includes("/result_gradcam_heatmap.jpg")) {
+                img.src = img.src.replace("/result_gradcam_heatmap.jpg", "/result_gradcam.jpg");
+                return;
+            }
+        }
+        img.alt = "Citra Grad-CAM Heatmap tidak tersedia";
+    }
+
+    function handleComparisonFallback(img) {
+        if (!img.dataset.fallbackTried) {
+            img.dataset.fallbackTried = "true";
+            const fallbackUrl = img.dataset.fallbackUrl;
+            if (fallbackUrl) {
+                img.src = fallbackUrl;
+                return;
+            }
+        }
+        img.alt = "Citra Matriks Komparasi tidak tersedia";
     }
 
     // ===== Inline Chatbot Handler =====

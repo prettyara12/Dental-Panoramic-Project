@@ -18,6 +18,7 @@ from model.preprocessing import preprocess, scale_boxes_to_original, load_image
 from gradcam.gradcam import GradCAM, UltralyticsGradCAM, create_gradcam
 from gradcam.visualize import (
     overlay_heatmap,
+    create_pure_heatmap,
     draw_detections,
     create_gradcam_visualization,
     create_comparison_grid,
@@ -217,7 +218,19 @@ class DentalDetector:
         result["heatmap"] = heatmap_resized
         result["target_class"] = target_class
 
-        # 5. Visualisasi overlay heatmap + bounding boxes
+        # 5. Visualisasi overlay heatmap murni (tanpa bounding box), heatmap murni, dan visualisasi gabungan
+        result["overlay"] = overlay_heatmap(
+            image=result["image"],
+            heatmap=heatmap_resized,
+            alpha=GRADCAM_ALPHA,
+            colormap=GRADCAM_COLORMAP,
+        )
+
+        result["pure_heatmap"] = create_pure_heatmap(
+            heatmap=heatmap_resized,
+            colormap=GRADCAM_COLORMAP,
+        )
+
         result["visualization"] = create_gradcam_visualization(
             image=result["image"],
             heatmap=heatmap_resized,
@@ -231,7 +244,7 @@ class DentalDetector:
             heatmaps_all = {}
             if len(result["detections"]) > 0:
                 unique_classes = list(np.unique(result["detections"][:, 5].astype(int)))
-                compare_classes = unique_classes[:4]
+                compare_classes = unique_classes
             else:
                 compare_classes = [target_class if target_class is not None else 0]
 
@@ -241,6 +254,26 @@ class DentalDetector:
                 heatmaps_all[cls] = hm_resized
 
             result["heatmaps_all"] = heatmaps_all
+
+            # Buat pasangan komparasi 2-panel per penyakit [Original | Deteksi & Grad-CAM: <Penyakit>]
+            comparison_pairs = []
+            for idx, cls in enumerate(compare_classes):
+                pair_grid = create_comparison_grid(
+                    image=result["image"],
+                    heatmaps={cls: heatmaps_all[cls]},
+                    detections=result["detections"],
+                    class_names=self.class_names,
+                )
+                cls_name = get_class_name(self.class_names, cls)
+                comparison_pairs.append({
+                    "index": idx,
+                    "class_id": cls,
+                    "class_name": cls_name,
+                    "image": pair_grid,
+                })
+            result["comparison_pairs"] = comparison_pairs
+
+            # Grid gabungan (sebagai fallback kompatibilitas)
             result["comparison_grid"] = create_comparison_grid(
                 image=result["image"],
                 heatmaps=heatmaps_all,
@@ -271,41 +304,92 @@ class DentalDetector:
         output_dir.mkdir(parents=True, exist_ok=True)
         saved = {}
 
-        # Simpan overlay Grad-CAM
-        if "visualization" in result:
-            path = save_visualization(
-                result["visualization"],
-                output_dir / f"{prefix}_gradcam.jpg",
-            )
-            saved["visualization"] = path
+        # 1. Simpan Grad-CAM Overlay murni (tanpa bounding box, Gambar 3)
+        overlay_img = result.get("overlay")
+        if overlay_img is None and "heatmap" in result:
+            overlay_img = overlay_heatmap(result["image"], result["heatmap"])
+        elif overlay_img is None:
+            overlay_img = result.get("visualization", result["image"])
 
-        # Simpan grid perbandingan
+        path_overlay = save_visualization(
+            overlay_img,
+            output_dir / f"{prefix}_gradcam_overlay.jpg",
+        )
+        saved["gradcam_overlay"] = path_overlay
+
+        # Simpan juga sebagai result_gradcam.jpg untuk backward compatibility
+        path_gradcam = save_visualization(
+            overlay_img,
+            output_dir / f"{prefix}_gradcam.jpg",
+        )
+        saved["visualization"] = path_gradcam
+
+        # 2. Simpan Grad-CAM Heatmap murni (Gambar 4)
+        pure_hm_img = result.get("pure_heatmap")
+        if pure_hm_img is None and "heatmap" in result:
+            pure_hm_img = create_pure_heatmap(result["heatmap"])
+
+        if pure_hm_img is not None:
+            path_hm = save_visualization(
+                pure_hm_img,
+                output_dir / f"{prefix}_gradcam_heatmap.jpg",
+            )
+            saved["gradcam_heatmap"] = path_hm
+
+        # 3. Simpan grid perbandingan per penyakit dan fallback umum
+        if "comparison_pairs" in result:
+            for pair in result["comparison_pairs"]:
+                idx = pair["index"]
+                cls_name = pair["class_name"]
+                clean_name = str(cls_name).lower().replace(" ", "_")
+
+                # Simpan berdasar index numerik: result_comparison_0.jpg, result_comparison_1.jpg, ...
+                p_idx = save_visualization(
+                    pair["image"],
+                    output_dir / f"{prefix}_comparison_{idx}.jpg",
+                )
+                saved[f"comparison_{idx}"] = p_idx
+
+                # Simpan juga berdasar nama kelas: result_comparison_filling.jpg, ...
+                save_visualization(
+                    pair["image"],
+                    output_dir / f"{prefix}_comparison_{clean_name}.jpg",
+                )
+
         if "comparison_grid" in result:
             path = save_visualization(
                 result["comparison_grid"],
                 output_dir / f"{prefix}_comparison.jpg",
             )
             saved["comparison_grid"] = path
+        elif "comparison_pairs" in result and len(result["comparison_pairs"]) > 0:
+            path = save_visualization(
+                result["comparison_pairs"][0]["image"],
+                output_dir / f"{prefix}_comparison.jpg",
+            )
+            saved["comparison_grid"] = path
 
-        # Simpan citra anotasi deteksi (bounding box saja)
+        # 4. Simpan citra anotasi deteksi (bounding box saja, Gambar 2)
         if len(result["detections"]) > 0:
             det_img = draw_detections(
                 result["image"],
                 result["detections"],
                 class_names=self.class_names,
             )
-            path = save_visualization(
-                det_img,
-                output_dir / f"{prefix}_detections.jpg",
-            )
-            saved["detections"] = path
         else:
-            # Jika tidak ada deteksi, simpan citra asli
-            path = save_visualization(
-                result["image"],
-                output_dir / f"{prefix}_detections.jpg",
-            )
-            saved["detections"] = path
+            # Jika tidak ada deteksi, gunakan citra asli
+            det_img = result["image"]
+
+        # Simpan kedua format nama (plural dan singular) untuk kompatibilitas penuh
+        path = save_visualization(
+            det_img,
+            output_dir / f"{prefix}_detections.jpg",
+        )
+        save_visualization(
+            det_img,
+            output_dir / f"{prefix}_detection.jpg",
+        )
+        saved["detections"] = path
 
         return saved
 

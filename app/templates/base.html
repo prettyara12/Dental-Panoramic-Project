@@ -42,16 +42,56 @@
                 <li><a href="{{ url_for('detection.upload_page') }}"
                         class="nav-link {% if request.endpoint and 'detection' in request.endpoint and 'history' not in request.endpoint %}active{% endif %}">Deteksi</a>
                 </li>
-                <li><a href="{{ url_for('detection.history_page') }}"
-                        class="nav-link {% if request.endpoint == 'detection.history_page' %}active{% endif %}">Riwayat</a>
-                </li>
                 <li><a href="{{ url_for('chatbot.chat_page') }}"
                         class="nav-link {% if request.endpoint and 'chatbot' in request.endpoint %}active{% endif %}">AI
                         Konsultasi</a></li>
                 <li><a href="{{ url_for('main.about') }}"
                         class="nav-link {% if request.endpoint == 'main.about' %}active{% endif %}">Tentang Riset</a>
                 </li>
-                <li><a href="#" onclick="showLogoutModal(); return false;" class="nav-link nav-link-logout" id="navSignOut">Sign Out</a></li>
+                <li class="nav-item-user">
+                    <div class="nav-user-dropdown" id="navUserDropdown">
+                        <button type="button" class="nav-user-btn" id="navUserBtn" aria-expanded="false" aria-haspopup="true" aria-label="Menu Akun Pengguna">
+                            <img src="{{ session.get('avatar_url') if session.get('avatar_url') else url_for('static', filename='images/default_avatar.png') }}"
+                                 alt="Avatar Dokter"
+                                 class="nav-user-avatar"
+                                 onerror="this.onerror=null; this.src='/static/images/default_avatar.png';">
+                            <span class="nav-user-name">drg. {{ session.get('user_name', 'Dokter') }}</span>
+                            <svg class="nav-user-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                        <div class="nav-user-menu" id="navUserMenu" role="menu" aria-label="Menu Akun">
+                            <div class="nav-user-menu-header">
+                                <p class="nav-user-menu-greeting">Selamat datang,</p>
+                                <p class="nav-user-menu-name">drg. {{ session.get('user_name', 'Dokter') }}</p>
+                            </div>
+                            <div class="nav-user-menu-divider"></div>
+                            <a href="{{ url_for('auth.profile') }}" class="nav-user-menu-item {% if request.endpoint == 'auth.profile' %}active{% endif %}" role="menuitem">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="12" cy="7" r="4"></circle>
+                                </svg>
+                                <span>Profil Akun</span>
+                            </a>
+                            <a href="{{ url_for('detection.history_page') }}" class="nav-user-menu-item {% if request.endpoint == 'detection.history_page' %}active{% endif %}" role="menuitem">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12 6 12 12 16 14"></polyline>
+                                </svg>
+                                <span>Riwayat Pemeriksaan</span>
+                            </a>
+                            <div class="nav-user-menu-divider"></div>
+                            <button type="button" class="nav-user-menu-item nav-user-menu-logout" onclick="showLogoutModal();" role="menuitem">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                    <polyline points="16 17 21 12 16 7"></polyline>
+                                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                                </svg>
+                                <span>Sign Out</span>
+                            </button>
+                        </div>
+                    </div>
+                </li>
                 {% else %}
                 <li><a href="{{ url_for('main.about') }}"
                         class="nav-link {% if request.endpoint == 'main.about' %}active{% endif %}">Tentang Riset</a>

@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block title %}DentAI: Profil & Pengaturan Akun Dokter{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container">
+        <!-- Page Title Bar -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xl); flex-wrap: wrap; gap: var(--space-md); padding-bottom: var(--space-md); border-bottom: 1px solid var(--border-subtle);">
+            <div>
+                <div style="display: flex; align-items: center; gap: var(--space-xs); margin-bottom: 4px;">
+                    <span class="badge badge-clinical">Manajemen Akun</span>
+                    <span class="text-mono" style="font-size: 0.85rem; color: var(--text-muted);">ID: {{ user.id[:8] }}</span>
+                </div>
+                <h1>Profil Dokter Gigi</h1>
+            </div>
+            <div style="display: flex; gap: var(--space-xs); flex-wrap: wrap;">
+                <a href="{{ url_for('detection.upload_page') }}" class="btn btn-secondary btn-sm">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    <span>Analisis Citra Baru</span>
+                </a>
+                <a href="{{ url_for('detection.history_page') }}" class="btn btn-secondary btn-sm">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/>
+                        <polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                    <span>Riwayat Pemeriksaan</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Profile Overview Card (Hero) -->
+        <div class="profile-hero-card">
+            <div class="profile-hero-main">
+                <div class="profile-avatar-container">
+                    <img id="profileHeroAvatar"
+                         src="{{ user.avatar_url if user.avatar_url else url_for('static', filename='images/default_avatar.png') }}"
+                         alt="Foto Profil {{ user.fullname }}"
+                         class="profile-hero-img"
+                         onerror="this.onerror=null; this.src='/static/images/default_avatar.png';">
+                    <label for="avatarInputDirect" class="profile-avatar-badge" title="Ubah foto profil">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                            <circle cx="12" cy="13" r="4"/>
+                        </svg>
+                    </label>
+                </div>
+                <div class="profile-hero-meta">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <h2 style="font-size: 1.45rem; margin: 0; color: var(--text-primary);">drg. {{ user.fullname }}</h2>
+                        <span class="badge badge-clinical" style="font-size: 0.76rem;">Dokter Gigi Pemeriksa</span>
+                    </div>
+                    <p style="margin: 4px 0 0 0; color: var(--text-secondary); font-size: 0.92rem;">
+                        {{ user.email }}
+                    </p>
+                    <p style="margin: 4px 0 0 0; color: var(--text-muted); font-size: 0.8rem;">
+                        Terdaftar sejak: {{ user.created_at[:10] if user.created_at else 'Terkonfirmasi' }}
+                    </p>
+                </div>
+            </div>
+
+            <!-- Stats Bar -->
+            <div class="profile-stats-grid">
+                <div class="profile-stat-box">
+                    <span class="profile-stat-label">Total Pemeriksaan</span>
+                    <span class="profile-stat-val">{{ stats.total_examinations if stats else 0 }}</span>
+                    <span class="profile-stat-sub">Radiograf OPG</span>
+                </div>
+                <div class="profile-stat-box">
+                    <span class="profile-stat-label">Status Akses</span>
+                    <span class="profile-stat-val" style="font-size: 1.1rem; color: #166534;">Aktif</span>
+                    <span class="profile-stat-sub">Riset Skripsi</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Forms Grid (Data Profil + Keamanan) -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-xl); margin-top: var(--space-xl);">
+            <!-- Form 1: Data Profil -->
+            <div class="card" style="padding: var(--space-xl);">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-md); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--border-subtle);">
+                    <div class="profile-section-icon">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                            <circle cx="12" cy="7" r="4"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 1.1rem; margin: 0; color: var(--text-primary);">Data Profil Klinisi</h3>
+                        <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0;">Kelola nama tampilan dan foto profil dokter.</p>
+                    </div>
+                </div>
+
+                <form action="{{ url_for('auth.profile') }}" method="POST" enctype="multipart/form-data" id="profileForm">
+                    <!-- Hidden File Input for Avatar Trigger -->
+                    <input type="file" name="avatar" id="avatarInputDirect" accept="image/png,image/jpeg,image/webp" style="display: none;" onchange="handleAvatarSelected(event)">
+
+                    <div class="form-group" style="margin-bottom: var(--space-md);">
+                        <label for="fullnameInput" class="form-label">Nama Lengkap Dokter</label>
+                        <input type="text"
+                               name="fullname"
+                               id="fullnameInput"
+                               class="form-input"
+                               value="{{ user.fullname }}"
+                               required
+                               placeholder="Contoh: Tiara Mamuaya"
+                               autocomplete="name">
+                        <small style="color: var(--text-muted); font-size: 0.78rem; display: block; margin-top: 4px;">
+                            Nama ini akan digunakan pada navbar, laporan radiografik, dan dialog telaah klinis AI.
+                        </small>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: var(--space-md);">
+                        <label for="emailInput" class="form-label">
+                            <span>Alamat Email</span>
+                            <span class="badge" style="font-size: 0.68rem; margin-left: 6px; background: #f1f5f9; color: var(--text-muted);">Terkunci</span>
+                        </label>
+                        <div style="position: relative;">
+                            <input type="email"
+                                   id="emailInput"
+                                   class="form-input"
+                                   value="{{ user.email }}"
+                                   disabled
+                                   style="background-color: var(--bg-surface-elevated, #f8fafc); cursor: not-allowed; color: var(--text-secondary);">
+                            <span style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted);" title="Email akun unik">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                                </svg>
+                            </span>
+                        </div>
+                        <small style="color: var(--text-muted); font-size: 0.78rem; display: block; margin-top: 4px;">
+                            Alamat email terdaftar sebagai identitas akun unik dan tidak dapat diubah.
+                        </small>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: var(--space-lg);">
+                        <label class="form-label">Unggah Foto Profil Baru</label>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('avatarInputDirect').click();">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="17 8 12 3 7 8"/>
+                                    <line x1="12" y1="3" x2="12" y2="15"/>
+                                </svg>
+                                <span>Pilih Berkas Foto</span>
+                            </button>
+                            <span id="avatarFileName" style="font-size: 0.8rem; color: var(--text-muted);">
+                                {% if user.avatar_url %}Foto profil tersimpan{% else %}Belum ada berkas dipilih{% endif %}
+                            </span>
+                        </div>
+                        <small style="color: var(--text-muted); font-size: 0.76rem; display: block; margin-top: 4px;">
+                            Mendukung berkas JPG, PNG, atau WEBP (Maksimal 2 MB).
+                        </small>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end;">
+                        <button type="submit" class="btn btn-primary">
+                            <span>Simpan Perubahan Profil</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Form 2: Keamanan & Password -->
+            <div class="card" style="padding: var(--space-xl);">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-md); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--border-subtle);">
+                    <div class="profile-section-icon" style="background-color: #fef3c7; color: #b45309;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 1.1rem; margin: 0; color: var(--text-primary);">Keamanan &amp; Kata Sandi</h3>
+                        <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0;">Perbarui kata sandi untuk melindungi akun Anda.</p>
+                    </div>
+                </div>
+
+                <form action="{{ url_for('auth.change_password') }}" method="POST" id="passwordForm">
+                    <div class="form-group" style="margin-bottom: var(--space-md);">
+                        <label for="currentPasswordInput" class="form-label">Kata Sandi Saat Ini</label>
+                        <input type="password"
+                               name="current_password"
+                               id="currentPasswordInput"
+                               class="form-input"
+                               required
+                               placeholder="Masukkan kata sandi lama Anda"
+                               autocomplete="current-password">
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: var(--space-md);">
+                        <label for="newPasswordInput" class="form-label">Kata Sandi Baru</label>
+                        <input type="password"
+                               name="new_password"
+                               id="newPasswordInput"
+                               class="form-input"
+                               required
+                               minlength="6"
+                               placeholder="Minimal 6 karakter"
+                               autocomplete="new-password">
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: var(--space-lg);">
+                        <label for="confirmPasswordInput" class="form-label">Konfirmasi Kata Sandi Baru</label>
+                        <input type="password"
+                               name="confirm_password"
+                               id="confirmPasswordInput"
+                               class="form-input"
+                               required
+                               minlength="6"
+                               placeholder="Ketik ulang kata sandi baru"
+                               autocomplete="new-password">
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end;">
+                        <button type="submit" class="btn btn-secondary">
+                            <span>Perbarui Kata Sandi</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Section 3: Sesi & Sign Out -->
+        <div class="card" style="margin-top: var(--space-xl); padding: var(--space-lg) var(--space-xl); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md); border-color: #fecaca; background-color: #fffaf0;">
+            <div>
+                <h4 style="margin: 0 0 4px 0; color: #991b1b; font-size: 1.05rem;">Sesi Masuk Pengguna</h4>
+                <p style="margin: 0; font-size: 0.86rem; color: #7f1d1d;">
+                    Sedang masuk sebagai <strong>drg. {{ user.fullname }}</strong> ({{ user.email }}).
+                </p>
+            </div>
+            <button type="button" onclick="showLogoutModal(); return false;" class="btn btn-danger btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                    <polyline points="16 17 21 12 16 7"/>
+                    <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+                <span>Sign Out dari Sistem</span>
+            </button>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function handleAvatarSelected(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        // Tampilkan nama file
+        const fileNameEl = document.getElementById('avatarFileName');
+        if (fileNameEl) {
+            fileNameEl.textContent = file.name;
+        }
+
+        // Preview langsung foto di hero card
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const heroImg = document.getElementById('profileHeroAvatar');
+            if (heroImg) {
+                heroImg.src = e.target.result;
+            }
+        };
+        reader.readAsDataURL(file);
+    }
+</script>
+{% endblock %}
