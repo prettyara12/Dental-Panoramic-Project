@@ -1,13 +1,13 @@
 # ============================================================
 # app/services/detection_service.py
 # Service untuk menjalankan deteksi penyakit gigi.
-# Wraps DentalDetector untuk penggunaan di Flask routes.
+# Menggunakan library resmi Ultralytics YOLO dengan multi-backbone cache.
 # ============================================================
 
 import uuid
 import time
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 import torch
 import numpy as np
@@ -15,94 +15,171 @@ import numpy as np
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+from ultralytics import YOLO
 from configs.config import (
     CHECKPOINTS_DIR, UPLOAD_FOLDER,
-    IMG_SIZE, NUM_CLASSES, CLASS_NAMES,
+    IMG_SIZE,
     CONFIDENCE_THRESHOLD, NMS_THRESHOLD,
-    DEFAULT_BACKBONE,
+    DEFAULT_BACKBONE, AVAILABLE_BACKBONES,
 )
-from model.yolov8_resnet import build_model
 from gradcam.inference import DentalDetector
 from gradcam.visualize import save_visualization
+
+
+_CACHED_CLASSES: Optional[List[str]] = None
+
+
+def get_available_classes() -> List[str]:
+    """
+    Mengambil daftar nama seluruh kelas patologi dan kondisi gigi langsung
+    dari atribut model.names checkpoint Ultralytics YOLOv8 yang tersedia.
+
+    Logika:
+    1. Cek cache module-level _CACHED_CLASSES agar tidak me-reload model berulang kali.
+    2. Muat checkpoint DEFAULT_BACKBONE (best_{DEFAULT_BACKBONE}.pt), atau
+       fallback ke best.pt, atau file .pt pertama di CHECKPOINTS_DIR.
+    3. Ekstrak nama kelas dari model.names, urutkan secara alfabetis (case-insensitive).
+    4. Simpan ke cache dan kembalikan list nama kelas.
+
+    Returns:
+        List[str]: Daftar nama kelas terurut alfabetis.
+    """
+    global _CACHED_CLASSES
+    if _CACHED_CLASSES is not None:
+        return _CACHED_CLASSES
+
+    ckpt_path = CHECKPOINTS_DIR / f"best_{DEFAULT_BACKBONE}.pt"
+    if not ckpt_path.exists():
+        alt_path = CHECKPOINTS_DIR / "best.pt"
+        if alt_path.exists():
+            ckpt_path = alt_path
+        else:
+            pt_files = sorted(list(CHECKPOINTS_DIR.glob("*.pt")))
+            if pt_files:
+                ckpt_path = pt_files[0]
+            else:
+                ckpt_path = None
+
+    if ckpt_path and ckpt_path.exists():
+        try:
+            model = YOLO(str(ckpt_path))
+            raw_names = model.names
+            if isinstance(raw_names, dict):
+                names_list = [str(v).strip() for v in raw_names.values()]
+            else:
+                names_list = [str(v).strip() for v in raw_names]
+
+            _CACHED_CLASSES = sorted(list(set(names_list)), key=lambda s: s.lower())
+            return _CACHED_CLASSES
+        except Exception as e:
+            print(f"[DetectionService] Gagal mengekstrak model.names dari {ckpt_path}: {e}")
+
+    _CACHED_CLASSES = []
+    return _CACHED_CLASSES
 
 
 class DetectionService:
     """
     Service layer untuk deteksi penyakit gigi.
 
-    Mengelola model loading, inference, dan penyimpanan hasil.
+    Mengelola multi-model caching untuk varian ResNet backbone,
+    inferensi berbasis Ultralytics YOLO, explainability Grad-CAM,
+    dan penyimpanan artefak visualisasi.
     Singleton pattern — satu instance per aplikasi Flask.
 
     Args:
-        checkpoint_path: Path ke file checkpoint model.
-        device: Device target. None = auto.
-        backbone: Varian backbone (override jika tidak ada checkpoint).
+        device: Device target (cuda/cpu). None = auto.
+        default_backbone: Varian backbone default.
     """
 
     _instance: Optional["DetectionService"] = None
 
     def __init__(
         self,
-        checkpoint_path: Optional[str] = None,
         device: Optional[torch.device] = None,
-        backbone: str = DEFAULT_BACKBONE,
+        default_backbone: str = DEFAULT_BACKBONE,
     ):
         if device is None:
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
         self.device = device
-        self.model = None
-        self.detector = None
-        self.is_loaded = False
+        self.default_backbone = default_backbone
 
-        # Load model
-        self._load_model(checkpoint_path, backbone)
+        # Dictionary cache untuk menyimpan instance model dan detector
+        # Key: nama backbone (contoh: "resnet50", "resnet18")
+        self.models: Dict[str, YOLO] = {}
+        self.detectors: Dict[str, DentalDetector] = {}
 
-    def _load_model(self, checkpoint_path: Optional[str], backbone: str):
-        """Load model dari checkpoint atau buat baru."""
+        # Pastikan direktori checkpoints dan uploads tersedia
+        CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+        UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
+
+        # Coba preload default backbone jika checkpoint tersedia
         try:
-            if checkpoint_path and Path(checkpoint_path).exists():
-                # Load dari checkpoint
-                checkpoint = torch.load(
-                    checkpoint_path, map_location=self.device, weights_only=False
-                )
-                config = checkpoint.get("config", {})
-
-                self.model = build_model(
-                    backbone_name=config.get("backbone", backbone),
-                    num_classes=config.get("num_classes", NUM_CLASSES),
-                    img_size=config.get("img_size", IMG_SIZE),
-                    pretrained=False,
-                    reg_max=config.get("reg_max", 16),
-                )
-                self.model.load_state_dict(checkpoint["model_state_dict"])
-                print(f"[DetectionService] Model loaded dari: {checkpoint_path}")
-            else:
-                # Buat model baru (untuk demo/testing)
-                self.model = build_model(
-                    backbone_name=backbone,
-                    num_classes=NUM_CLASSES,
-                    img_size=IMG_SIZE,
-                    pretrained=False,
-                )
-                print(f"[DetectionService] Model baru dibuat (backbone: {backbone})")
-                print("[DetectionService] PERINGATAN: Model belum di-train!")
-
-            self.detector = DentalDetector(
-                model=self.model,
-                device=self.device,
-                conf_threshold=CONFIDENCE_THRESHOLD,
-                nms_threshold=NMS_THRESHOLD,
-            )
-            self.is_loaded = True
-
+            self.get_detector(self.default_backbone)
         except Exception as e:
-            print(f"[DetectionService] ERROR loading model: {e}")
-            self.is_loaded = False
+            print(f"[DetectionService] Preload default backbone '{self.default_backbone}' ditunda: {e}")
+
+    def get_detector(self, backbone_name: str) -> DentalDetector:
+        """
+        Dapatkan instance DentalDetector untuk varian backbone tertentu.
+        
+        Logika:
+        a. Jika backbone_name sudah di-cache, kembalikan langsung.
+        b. Jika belum, build path checkpoint: CHECKPOINTS_DIR / f"best_{backbone_name}.pt".
+        c. Jika file tidak ditemukan, JANGAN fallback ke model acak — kembalikan error yang jelas.
+        d. Jika ditemukan, load dengan model = YOLO(str(checkpoint_path)), simpan ke cache, kembalikan.
+
+        Args:
+            backbone_name: Nama varian backbone (misal: "resnet18", "resnet50").
+
+        Returns:
+            Instance DentalDetector siap pakai.
+
+        Raises:
+            FileNotFoundError: Jika checkpoint varian backbone tidak ditemukan.
+        """
+        backbone_name = backbone_name.lower().strip()
+
+        # a. Cek cache
+        if backbone_name in self.detectors:
+            return self.detectors[backbone_name]
+
+        # b. Build path checkpoint
+        checkpoint_path = CHECKPOINTS_DIR / f"best_{backbone_name}.pt"
+        if not checkpoint_path.exists():
+            # Coba alternatif fallback nama umum jika default
+            alt_path = CHECKPOINTS_DIR / "best.pt"
+            if backbone_name == self.default_backbone and alt_path.exists():
+                checkpoint_path = alt_path
+
+        # c. Validasi keberadaan file
+        if not checkpoint_path.exists():
+            raise FileNotFoundError(
+                f"Checkpoint untuk varian '{backbone_name}' belum tersedia. "
+                f"File '{checkpoint_path.name}' tidak ditemukan di {CHECKPOINTS_DIR}."
+            )
+
+        # d. Load dengan Ultralytics YOLO dan simpan ke cache
+        print(f"[DetectionService] Memuat checkpoint Ultralytics: {checkpoint_path}")
+        model = YOLO(str(checkpoint_path))
+        detector = DentalDetector(
+            model=model,
+            device=self.device,
+            conf_threshold=CONFIDENCE_THRESHOLD,
+            nms_threshold=NMS_THRESHOLD,
+        )
+
+        self.models[backbone_name] = model
+        self.detectors[backbone_name] = detector
+
+        print(f"[DetectionService] Model '{backbone_name}' berhasil dimuat ({len(model.names)} kelas).")
+        return detector
 
     def run_detection(
         self,
         image_path: str,
+        backbone: str = DEFAULT_BACKBONE,
         with_gradcam: bool = True,
         target_class: Optional[int] = None,
     ) -> Dict[str, Any]:
@@ -111,16 +188,26 @@ class DetectionService:
 
         Args:
             image_path: Path ke file citra yang di-upload.
-            with_gradcam: Sertakan Grad-CAM heatmap.
+            backbone: Nama varian backbone model yang digunakan.
+            with_gradcam: Sertakan Grad-CAM heatmap explainability.
             target_class: Kelas target Grad-CAM.
 
         Returns:
-            Dictionary hasil deteksi.
+            Dictionary hasil deteksi dalam format standar sistem.
         """
-        if not self.is_loaded:
+        try:
+            # Ambil detector sesuai backbone yang diminta
+            detector = self.get_detector(backbone)
+        except FileNotFoundError as fnf_err:
             return {
                 "success": False,
-                "error": "Model belum di-load",
+                "error": str(fnf_err),
+                "detections": [],
+            }
+        except Exception as e:
+            return {
+                "success": False,
+                "error": f"Gagal memuat model ({backbone}): {str(e)}",
                 "detections": [],
             }
 
@@ -128,37 +215,47 @@ class DetectionService:
             start_time = time.time()
 
             if with_gradcam:
-                result = self.detector.detect_with_gradcam(
+                result = detector.detect_with_gradcam(
                     image_path,
                     target_class=target_class,
                     all_classes=True,
                 )
             else:
-                result = self.detector.detect(image_path)
+                result = detector.detect(image_path)
 
             inference_time = time.time() - start_time
 
-            # Simpan visualisasi
+            # Simpan visualisasi hasil
             result_id = str(uuid.uuid4())[:8]
             output_dir = UPLOAD_FOLDER / "results" / result_id
             output_dir.mkdir(parents=True, exist_ok=True)
 
             saved_files = {}
-
             if with_gradcam and "visualization" in result:
-                saved_files = self.detector.save_results(
+                saved_files = detector.save_results(
                     result, output_dir, prefix="result"
                 )
 
-            # Format deteksi untuk response
+            # Format deteksi untuk response JSON (identik dengan format yang dipakai frontend)
             detections_list = []
+            class_mapping = detector.class_names  # Dinamis dari model.names
+
             if len(result["detections"]) > 0:
                 for det in result["detections"]:
                     x1, y1, x2, y2, score, cls_id = det
                     cls_id = int(cls_id)
+
+                    # Ambil nama kelas dinamis dari model.names
+                    if isinstance(class_mapping, dict):
+                        class_name = class_mapping.get(cls_id, class_mapping.get(str(cls_id), f"class_{cls_id}"))
+                    elif isinstance(class_mapping, (list, tuple)) and cls_id < len(class_mapping):
+                        class_name = class_mapping[cls_id]
+                    else:
+                        class_name = f"class_{cls_id}"
+
                     detections_list.append({
                         "class_id": cls_id,
-                        "class_name": CLASS_NAMES[cls_id] if cls_id < len(CLASS_NAMES) else f"class_{cls_id}",
+                        "class_name": str(class_name),
                         "confidence": float(score),
                         "bbox": {
                             "x1": float(x1),
@@ -177,6 +274,7 @@ class DetectionService:
                 "inference_time": round(inference_time, 3),
                 "saved_files": saved_files,
                 "image_shape": list(result["image"].shape[:2]),
+                "backbone": backbone,
             }
 
         except Exception as e:
@@ -188,15 +286,17 @@ class DetectionService:
 
     @classmethod
     def get_instance(cls) -> "DetectionService":
-        """Dapatkan singleton instance."""
+        """Dapatkan singleton instance DetectionService."""
         if cls._instance is None:
-            checkpoint = CHECKPOINTS_DIR / "best.pt"
-            cls._instance = cls(
-                checkpoint_path=str(checkpoint) if checkpoint.exists() else None,
-            )
+            cls._instance = cls()
         return cls._instance
 
     def cleanup(self):
-        """Bersihkan resources."""
-        if self.detector:
-            self.detector.cleanup()
+        """Bersihkan resources dan hooks dari semua model yang di-cache."""
+        for detector in self.detectors.values():
+            try:
+                detector.cleanup()
+            except Exception:
+                pass
+        self.detectors.clear()
+        self.models.clear()

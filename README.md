@@ -4,29 +4,49 @@ Sistem deteksi otomatis penyakit gigi dari citra panoramik X-ray menggunakan **Y
 
 ## 📋 Deskripsi
 
-Proyek ini mengembangkan sistem berbasis deep learning untuk mengklasifikasi dan melokalisasi 3 jenis penyakit gigi:
+Proyek ini mengembangkan sistem berbasis deep learning untuk mengklasifikasi dan melokalisasi **31 kondisi dan anomali gigi** pada citra radiograf panoramik (OPG) menggunakan pipeline **Ultralytics YOLOv8** dengan varian backbone **ResNet**:
 
-| Penyakit | Deskripsi |
-|----------|-----------|
-| **Dental Caries** | Kerusakan struktur gigi oleh bakteri |
-| **Periapical Lesion** | Infeksi di ujung akar gigi |
-| **Impacted Tooth** | Gigi yang gagal erupsi ke posisi normal |
+| ID | Label Kelas Patologi / Anomali Gigi | ID | Label Kelas Patologi / Anomali Gigi |
+|:--:|:------------------------------------|:--:|:------------------------------------|
+| 0 | `Caries` | 16 | `Supra Eruption` |
+| 1 | `Crown` | 17 | `TAD` |
+| 2 | `Filling` | 18 | `abutment` |
+| 3 | `Implant` | 19 | `attrition` |
+| 4 | `Malaligned` | 20 | `bone defect` |
+| 5 | `Mandibular Canal` | 21 | `gingival former` |
+| 6 | `Missing teeth` | 22 | `metal band` |
+| 7 | `Periapical lesion` | 23 | `orthodontic brackets` |
+| 8 | `Retained root` | 24 | `permanent retainer` |
+| 9 | `Root Canal Treatment` | 25 | `post - core` |
+| 10 | `Root Piece` | 26 | `plating` |
+| 11 | `impacted tooth` | 27 | `wire` |
+| 12 | `maxillary sinus` | 28 | `Cyst` |
+| 13 | `Bone Loss` | 29 | `Root resorption` |
+| 14 | `Fracture teeth` | 30 | `Primary teeth` |
+| 15 | `Permanent Teeth` | | |
 
-## 🏗️ Arsitektur
+*Catatan: Daftar kelas di atas diekstrak langsung dari metadata `model.names` checkpoint Ultralytics sebagai sumber kebenaran tunggal.*
+
+## 🏗️ Arsitektur & Checkpoint Model
+
+Sistem inferensi menggunakan framework resmi **Ultralytics YOLOv8** dengan arsitektur backbone **ResNet** yang telah ditraining di Kaggle. File checkpoint bobot harus diletakkan pada folder `model/checkpoints/` dengan format penamaan:
+- `best_resnet18.pt` (ResNet-18)
+- `best_resnet34.pt` (ResNet-34)
+- `best_resnet50.pt` (ResNet-50 — Default)
+- `best_resnet101.pt` (ResNet-101)
+- `best_resnet152.pt` (ResNet-152)
 
 ```
-Input X-Ray → ResNet Backbone → PAN-FPN Neck → Detection Head → Detections
-                    ↓
-              Grad-CAM Hooks → Heatmap Overlay
-                    ↓
-              Gemini AI → Penjelasan Hasil
+Input X-Ray → ResNet Backbone (TorchVision) → SPPF → PAN-FPN Neck → Detection Head (31 Kelas)
+                                                 ↓
+                                      Grad-CAM Hooks pada SPPF → Heatmap Overlay
+                                                 ↓
+                                         Gemini AI → Interpretasi Klinis
 ```
 
-- **Backbone**: ResNet-18/34/50/101 (pretrained ImageNet)
-- **Neck**: PAN-FPN dengan SPPF
-- **Head**: Decoupled anchor-free + DFL (Distribution Focal Loss)
-- **Loss**: CIoU + BCE + DFL + Task-Aligned Assigner
-- **Explainability**: Grad-CAM & Grad-CAM++
+- **Framework**: Ultralytics YOLO (`from ultralytics import YOLO`)
+- **Backbone Varian**: ResNet-18/34/50/101/152 (ImageNet Pretrained)
+- **Explainability**: `UltralyticsGradCAM` dengan hook otomatis pada layer `SPPF`
 - **Chatbot**: Google Gemini 2.5 Flash
 
 ## 🚀 Quick Start
@@ -35,7 +55,7 @@ Input X-Ray → ResNet Backbone → PAN-FPN Neck → Detection Head → Detectio
 
 ```bash
 # Clone / masuk ke direktori proyek
-cd "Sistem Klasifikasi & Lokalisasi Penyakit Gigi"
+cd "Dental-Panoramic-Project"
 
 # Buat virtual environment
 python -m venv venv
@@ -56,7 +76,19 @@ Edit `.env` dan isi:
 - `GEMINI_API_KEY` — untuk AI chatbot (dari [AI Studio](https://aistudio.google.com/apikey))
 - `SUPABASE_URL` + `SUPABASE_KEY` — untuk database cloud (opsional)
 
-### 3. Jalankan Web App
+### 3. Checkpoint Model
+
+Pastikan file checkpoint hasil training diletakkan di `model/checkpoints/`:
+```bash
+model/checkpoints/
+├── best_resnet18.pt
+├── best_resnet34.pt
+├── best_resnet50.pt
+├── best_resnet101.pt
+└── best_resnet152.pt
+```
+
+### 4. Jalankan Web App
 
 ```bash
 python run.py
@@ -64,22 +96,10 @@ python run.py
 
 Buka browser: **http://127.0.0.1:5000**
 
-### 4. Training Model
+> [!WARNING]
+> **Training Skrip Manual (DEPRECATED):**  
+> Skrip `python model/scripts/train.py` merupakan implementasi lama berbasis PyTorch custom (3 kelas) dan **tidak lagi digunakan** untuk versi sistem saat ini. Checkpoint model saat ini dilatih menggunakan pipeline resmi Ultralytics di Kaggle. Jangan menjalankan skrip train lama kecuali diinstruksikan lain.
 
-```bash
-# Siapkan dataset di dataset/splits/ (train/val/test)
-python model/scripts/train.py --backbone resnet50 --epochs 100
-
-# Evaluasi
-python model/scripts/evaluate.py --checkpoint model/checkpoints/best.pt --save-results
-```
-
-### 5. Tests
-
-```bash
-pip install pytest
-python -m pytest tests/ -v
-```
 
 ## 📁 Struktur Proyek
 

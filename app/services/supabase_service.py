@@ -48,15 +48,16 @@ class SupabaseService:
             return {"success": False, "message": "Database not connected"}
         
         try:
+            email_clean = email.strip().lower()
             # Check if email exists
-            existing = self.client.table("users").select("id").eq("email", email).execute()
+            existing = self.client.table("users").select("id").ilike("email", email_clean).execute()
             if existing.data:
                 return {"success": False, "message": "Email already registered"}
             
             hashed_pw = generate_password_hash(password)
             user_data = {
-                "fullname": fullname,
-                "email": email,
+                "fullname": fullname.strip(),
+                "email": email_clean,
                 "password": hashed_pw
             }
             res = self.client.table("users").insert(user_data).execute()
@@ -72,7 +73,8 @@ class SupabaseService:
             return {"success": False, "message": "Database not connected"}
         
         try:
-            res = self.client.table("users").select("*").eq("email", email).limit(1).execute()
+            email_clean = email.strip()
+            res = self.client.table("users").select("*").ilike("email", email_clean).limit(1).execute()
             if not res.data:
                 return {"success": False, "message": "Invalid email or password"}
             
@@ -147,6 +149,13 @@ class SupabaseService:
                             r["bounding_box"] = json.loads(r["bounding_box"])
                         except:
                             pass
+                    if r.get("chat_history"):
+                        try:
+                            r["chat_history"] = json.loads(r["chat_history"])
+                        except:
+                            r["chat_history"] = []
+                    else:
+                        r["chat_history"] = []
                 return records
             except Exception as e:
                 print(f"[SupabaseService] Query error: {e}")
@@ -174,12 +183,39 @@ class SupabaseService:
                             record["bounding_box"] = json.loads(record["bounding_box"])
                         except:
                             pass
+                    if record.get("chat_history"):
+                        try:
+                            record["chat_history"] = json.loads(record["chat_history"])
+                        except:
+                            record["chat_history"] = []
+                    else:
+                        record["chat_history"] = []
                     return record
                 return None
             except Exception as e:
                 print(f"[SupabaseService] Query error: {e}")
                 return None
         return None
+
+    def update_chat_history(self, result_id: str, chat_history: List[Dict], user_id: Optional[str] = None) -> bool:
+        """
+        Simpan atau perbarui riwayat chat untuk rekam deteksi tertentu.
+        chat_history disimpan dalam bentuk JSON string.
+        """
+        if self.is_connected:
+            try:
+                payload = {
+                    "chat_history": json.dumps(chat_history) if chat_history else None
+                }
+                query = self.client.table("history").update(payload).eq("result_id", result_id)
+                if user_id:
+                    query = query.eq("user_id", user_id)
+                query.execute()
+                return True
+            except Exception as e:
+                print(f"[SupabaseService] Update chat history error: {e}")
+                return False
+        return False
 
     def delete_detection(self, result_id: str, user_id: str) -> bool:
         """Hapus record deteksi."""

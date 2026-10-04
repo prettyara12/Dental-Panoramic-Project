@@ -38,12 +38,22 @@ def _get_supabase_service():
 @chatbot_bp.route("/")
 @login_required
 def chat_page():
-    """Halaman chatbot. Hanya bisa diakses oleh user yang sudah login."""
-    # Ambil riwayat deteksi user sebagai konteks awal
+    """Halaman chatbot. Mendukung query parameter ?result_id=... untuk konteks pemeriksaan aktif."""
     user_id = session.get("user_id")
+    result_id = request.args.get("result_id")
     db = _get_supabase_service()
     recent_history = db.get_history(user_id=user_id, limit=5)
-    return render_template("chatbot.html", recent_history=recent_history)
+
+    active_record = None
+    if result_id:
+        active_record = db.get_detection_by_id(result_id, user_id=user_id)
+
+    return render_template(
+        "chatbot.html",
+        recent_history=recent_history,
+        active_record=active_record,
+        result_id=result_id,
+    )
 
 
 @chatbot_bp.route("/send", methods=["POST"])
@@ -57,6 +67,7 @@ def send_message():
     Request JSON:
         {
             "message": "teks pesan",
+            "result_id": "a3a35c7d",     // opsional: kunci konteks pada rekam spesifik
             "detection_context": {...},  // opsional
             "history": [...]             // opsional
         }
@@ -79,31 +90,77 @@ def send_message():
     user_id = session.get("user_id")
     user_name = session.get("user_name", "Dokter")
     db = _get_supabase_service()
-    user_history = db.get_history(user_id=user_id, limit=10)
 
-    # Bangun user_context dari riwayat deteksi user
     user_detection_context = data.get("detection_context")
-    if not user_detection_context and user_history:
-        # Gunakan riwayat terbaru sebagai konteks jika tidak ada konteks spesifik
-        latest = user_history[0]
-        user_detection_context = {
-            "disease_class": latest.get("disease_class", []),
-            "confidence_score": latest.get("confidence_score", 0),
-            "gemini_analysis": latest.get("gemini_analysis", ""),
-            "original_image": latest.get("original_image", ""),
-            "created_at": latest.get("created_at", ""),
-            "user_name": user_name,
-            "total_history": len(user_history),
-        }
+    result_id = data.get("result_id")
+    record = None
+    db_chat_history = []
+
+    if result_id:
+        record = db.get_detection_by_id(result_id, user_id=user_id)
+        if record:
+            db_chat_history = record.get("chat_history") or []
+            user_detection_context = {
+                "result_id": result_id,
+                "disease_class": record.get("disease_class", []),
+                "confidence_score": record.get("confidence_score", 0),
+                "gemini_analysis": record.get("gemini_analysis", ""),
+                "original_image": record.get("original_image", ""),
+                "created_at": record.get("created_at", ""),
+                "user_name": user_name,
+            }
+
+    if not user_detection_context:
+        user_history = db.get_history(user_id=user_id, limit=10)
+        if user_history:
+            latest = user_history[0]
+            user_detection_context = {
+                "result_id": latest.get("result_id", ""),
+                "disease_class": latest.get("disease_class", []),
+                "confidence_score": latest.get("confidence_score", 0),
+                "gemini_analysis": latest.get("gemini_analysis", ""),
+                "original_image": latest.get("original_image", ""),
+                "created_at": latest.get("created_at", ""),
+                "user_name": user_name,
+                "total_history": len(user_history),
+            }
+
+    # Gunakan riwayat dari request jika ada, atau gunakan yang tersimpan di DB
+    effective_history = data.get("history") or db_chat_history
 
     service = _get_gemini_service()
     result = service.chat(
         message=data["message"],
         detection_context=user_detection_context,
-        history=data.get("history"),
+        history=effective_history,
     )
 
+    # Simpan riwayat chat ke Supabase jika ada result_id dan request berhasil
+    if result.get("success") and result_id and record:
+        new_history = list(db_chat_history)
+        new_history.append({"role": "user", "content": data["message"].strip()})
+        new_history.append({"role": "model", "content": result.get("response", "")})
+        db.update_chat_history(result_id=result_id, chat_history=new_history, user_id=user_id)
+        result["saved_history"] = new_history
+
     return jsonify(result)
+
+
+@chatbot_bp.route("/reset", methods=["POST"])
+@login_required
+def reset_chat():
+    """
+    API endpoint untuk mereset riwayat percakapan pada rekam pemeriksaan tertentu.
+    """
+    data = request.get_json() or {}
+    result_id = data.get("result_id")
+    if not result_id:
+        return jsonify({"success": False, "message": "result_id diperlukan."}), 400
+
+    user_id = session.get("user_id")
+    db = _get_supabase_service()
+    success = db.update_chat_history(result_id=result_id, chat_history=[], user_id=user_id)
+    return jsonify({"success": success})
 
 
 @chatbot_bp.route("/explain", methods=["POST"])

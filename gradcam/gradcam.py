@@ -18,6 +18,11 @@ import torch.nn.functional as F
 from typing import Optional, Tuple, List, Dict, Any, Union
 from pathlib import Path
 
+try:
+    from ultralytics.nn.modules.block import SPPF
+except ImportError:
+    SPPF = None
+
 
 class GradCAM:
     """
@@ -267,6 +272,209 @@ class GradCAMPlusPlus(GradCAM):
         return cam.astype(np.float32)
 
 
+class UltralyticsGradCAM:
+    """
+    Grad-CAM untuk model Ultralytics DetectionModel.
+
+    Memasang forward dan backward hook secara dinamis pada layer bertipe SPPF
+    di dalam model.model.model (nn.Sequential internal Ultralytics)
+    menggunakan `isinstance(module, SPPF)` tanpa hardcoding index layer.
+
+    Args:
+        model: Objek Ultralytics YOLO atau torch.nn.Module (DetectionModel).
+        target_layer: Layer target spesifik (opsional; jika None dicari modul SPPF).
+    """
+
+    def __init__(
+        self,
+        model: Any,
+        target_layer: Optional[nn.Module] = None,
+    ):
+        # Ekstrak nn.Module internal jika model dibungkus kelas YOLO
+        if hasattr(model, "model") and isinstance(model.model, nn.Module):
+            self.model = model.model
+        else:
+            self.model = model
+
+        # Cari layer SPPF secara otomatis
+        if target_layer is None:
+            target_layer = self._find_sppf_layer(self.model)
+
+        if target_layer is None:
+            raise RuntimeError(
+                "Layer bertipe SPPF tidak ditemukan di dalam model Ultralytics. "
+                "Pastikan model memiliki layer SPPF untuk Grad-CAM."
+            )
+
+        self.target_layer = target_layer
+
+        # Storage untuk feature maps dan gradients
+        self._features: Optional[torch.Tensor] = None
+        self._gradients: Optional[torch.Tensor] = None
+
+        # Register forward & backward hooks
+        self._forward_hook = self.target_layer.register_forward_hook(self._save_features)
+        self._backward_hook = self.target_layer.register_full_backward_hook(self._save_gradients)
+
+    def _find_sppf_layer(self, root_module: nn.Module) -> Optional[nn.Module]:
+        """Cari layer bertipe SPPF di dalam model.model.model secara otomatis."""
+        if SPPF is None:
+            raise ImportError("Modul SPPF tidak dapat diimpor dari ultralytics.nn.modules.block")
+
+        # Cek secara bertingkat: model.model.model -> model.model -> recursive
+        candidates = []
+        if hasattr(root_module, "model"):
+            candidates.append(root_module.model)
+            if hasattr(root_module.model, "model"):
+                candidates.append(root_module.model.model)
+
+        for container in candidates:
+            if isinstance(container, (nn.Sequential, nn.ModuleList, list, tuple)):
+                for m in container:
+                    if isinstance(m, SPPF):
+                        return m
+
+        # Pencarian rekursif jika struktur container berbeda
+        for m in root_module.modules():
+            if isinstance(m, SPPF):
+                return m
+
+        return None
+
+    def _save_features(self, module, input, output):
+        """Hook: simpan feature map saat forward pass."""
+        self._features = output
+
+    def _save_gradients(self, module, grad_input, grad_output):
+        """Hook: simpan gradient saat backward pass."""
+        self._gradients = grad_output[0]
+
+    def generate(
+        self,
+        input_tensor: torch.Tensor,
+        target_class: Optional[int] = None,
+    ) -> np.ndarray:
+        """
+        Generate Grad-CAM heatmap untuk input citra.
+
+        Args:
+            input_tensor: Tensor citra (1, 3, H, W) atau (3, H, W).
+            target_class: Index kelas target (0..nc-1). None = kelas dengan aktivasi tertinggi.
+
+        Returns:
+            heatmap: Numpy array 2D (H, W) float32 dengan range [0.0, 1.0].
+        """
+        if input_tensor.ndim == 3:
+            input_tensor = input_tensor.unsqueeze(0)
+
+        assert input_tensor.shape[0] == 1, "Batch size harus 1 untuk Grad-CAM"
+
+        self.model.eval()
+        self.model.zero_grad()
+        self._features = None
+        self._gradients = None
+
+        device = next(self.model.parameters()).device
+        tensor = input_tensor.to(device).clone().detach().requires_grad_(True)
+
+        # Forward pass melalui nn.Module internal Ultralytics
+        preds = self.model(tensor)
+        if isinstance(preds, (list, tuple)):
+            preds = preds[0]
+
+        # preds shape: (1, 4 + nc, num_anchors)
+        cls_scores = preds[0, 4:, :]  # shape: (nc, num_anchors)
+        num_classes = cls_scores.shape[0]
+
+        # Tentukan target class jika belum dispesifikasikan
+        if target_class is None:
+            target_class = int(cls_scores.max(dim=1).values.argmax().item())
+        else:
+            target_class = int(target_class)
+            if target_class < 0 or target_class >= num_classes:
+                target_class = 0
+
+        # Ambil score target class untuk backward pass
+        target_score = cls_scores[target_class].sum()
+
+        # Backward pass untuk mendapatkan gradient terhadap SPPF
+        target_score.backward(retain_graph=True)
+
+        if self._gradients is None or self._features is None:
+            raise RuntimeError(
+                "Gradients atau features tidak berhasil ditangkap oleh hook SPPF. "
+                "Pastikan layer SPPF terhubung dalam graf komputasi."
+            )
+
+        gradients = self._gradients  # (1, C, h, w)
+        features = self._features    # (1, C, h, w)
+
+        # Global Average Pooling pada gradien
+        weights = gradients.mean(dim=(2, 3), keepdim=True)  # (1, C, 1, 1)
+
+        # Kombinasi linier berbobot terhadap feature map
+        cam = (weights * features).sum(dim=1, keepdim=True)  # (1, 1, h, w)
+
+        # Aktivasi ReLU — hanya area yang berkontribusi positif
+        cam = F.relu(cam)
+
+        # Resize heatmap kembali ke resolusi input citra
+        cam = F.interpolate(
+            cam,
+            size=(tensor.shape[2], tensor.shape[3]),
+            mode="bilinear",
+            align_corners=False,
+        )
+
+        # Normalisasi ke rentang [0, 1]
+        cam = cam.squeeze().detach().cpu().numpy()
+        cam_min = cam.min()
+        cam_max = cam.max()
+        if cam_max > cam_min:
+            cam = (cam - cam_min) / (cam_max - cam_min + 1e-8)
+        else:
+            cam = np.zeros_like(cam)
+
+        return cam.astype(np.float32)
+
+    def generate_multi_class(
+        self,
+        input_tensor: torch.Tensor,
+        classes: Optional[List[int]] = None,
+    ) -> Dict[int, np.ndarray]:
+        """
+        Generate heatmap untuk beberapa kelas target.
+
+        Args:
+            input_tensor: Tensor citra (1, 3, H, W).
+            classes: List index kelas target.
+
+        Returns:
+            Dict {class_id: heatmap_array}.
+        """
+        if classes is None:
+            classes = [0]
+
+        results = {}
+        for cls_id in classes:
+            results[cls_id] = self.generate(input_tensor, target_class=cls_id)
+        return results
+
+    def remove_hooks(self):
+        """Bersihkan hook untuk mencegah memory leak."""
+        try:
+            self._forward_hook.remove()
+        except Exception:
+            pass
+        try:
+            self._backward_hook.remove()
+        except Exception:
+            pass
+
+    def __del__(self):
+        self.remove_hooks()
+
+
 def get_target_layer(model: nn.Module, layer_name: str = "backbone.layer4") -> nn.Module:
     """
     Dapatkan target layer dari model berdasarkan nama.
@@ -291,21 +499,23 @@ def get_target_layer(model: nn.Module, layer_name: str = "backbone.layer4") -> n
 
 
 def create_gradcam(
-    model: nn.Module,
+    model: Any,
     target_layer_name: str = "backbone.layer4",
     method: str = "gradcam",
-) -> GradCAM:
+) -> Union[GradCAM, UltralyticsGradCAM]:
     """
     Factory function untuk membuat Grad-CAM instance.
-
-    Args:
-        model: Model YOLOv8-ResNet.
-        target_layer_name: Nama layer target.
-        method: "gradcam" atau "gradcam++" (default: "gradcam").
-
-    Returns:
-        Instance GradCAM atau GradCAMPlusPlus.
+    Mendukung model custom YOLOv8-ResNet maupun model resmi Ultralytics YOLO.
     """
+    # Otomatis deteksi model Ultralytics yang memiliki blok SPPF
+    if SPPF is not None:
+        try:
+            check_mod = model.model if hasattr(model, "model") else model
+            if any(isinstance(m, SPPF) for m in check_mod.modules()):
+                return UltralyticsGradCAM(model=model)
+        except Exception:
+            pass
+
     target_layer = get_target_layer(model, target_layer_name)
 
     if method == "gradcam++":

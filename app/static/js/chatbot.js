@@ -8,6 +8,7 @@ const chatState = {
     history: [],
     isLoading: false,
     detectionContext: null,
+    resultId: null,
 };
 
 // DOM elements
@@ -37,6 +38,7 @@ function sendMessage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             message: message,
+            result_id: chatState.resultId || null,
             detection_context: chatState.detectionContext,
             history: chatState.history.slice(-10), // Last 10 messages
         }),
@@ -49,12 +51,69 @@ function sendMessage() {
         addMessage('ai', response);
 
         // Save AI response to history
-        chatState.history.push({ role: 'model', content: response });
+        if (data.saved_history && Array.isArray(data.saved_history)) {
+            chatState.history = data.saved_history;
+        } else {
+            chatState.history.push({ role: 'model', content: response });
+        }
     })
     .catch(function(error) {
         setLoading(false);
         addMessage('ai', 'Maaf, terjadi kesalahan koneksi. Silakan coba lagi.');
         console.error('Chat error:', error);
+    });
+}
+
+// ===== Initialize Saved Chat History =====
+function initSavedChat(savedHistory) {
+    if (!savedHistory || !Array.isArray(savedHistory) || savedHistory.length === 0) return;
+
+    chatState.history = savedHistory.slice();
+
+    savedHistory.forEach(function(item) {
+        if (!item || !item.content) return;
+        const role = (item.role === 'model' || item.role === 'assistant') ? 'ai' : 'user';
+        addMessage(role, item.content);
+    });
+
+    scrollToBottom();
+}
+
+// ===== Reset Chat for Active Record =====
+function resetChat() {
+    if (!chatState.resultId) return;
+
+    if (!confirm('Apakah Dokter yakin ingin mereset seluruh riwayat konsultasi untuk rekam ini? Percakapan baru akan dimulai dari awal.')) {
+        return;
+    }
+
+    const resetBtn = document.getElementById('btnResetChat');
+    if (resetBtn) resetBtn.disabled = true;
+
+    fetch('/chat/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ result_id: chatState.resultId }),
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+        if (resetBtn) resetBtn.disabled = false;
+        if (data.success) {
+            chatState.history = [];
+            // Remove all dynamically added messages, leaving only the initial welcome message
+            const allMessages = chatMessages.querySelectorAll('.chat-message');
+            for (let i = 1; i < allMessages.length; i++) {
+                allMessages[i].remove();
+            }
+            scrollToBottom();
+        } else {
+            alert('Gagal mereset percakapan: ' + (data.message || 'Terjadi kesalahan'));
+        }
+    })
+    .catch(function(err) {
+        if (resetBtn) resetBtn.disabled = false;
+        console.error('Reset chat error:', err);
+        alert('Terjadi kesalahan koneksi saat mereset riwayat.');
     });
 }
 
@@ -84,29 +143,70 @@ function addMessage(role, content) {
 
 // ===== Format Message (Markdown-like) =====
 function formatMessage(text) {
+    if (!text) return '';
+
+    // Headers: ### text -> <h4>text</h4>, ## text -> <h3>text</h3>
+    text = text.replace(/^###\s+(.+)$/gm, '<h4>$1</h4>');
+    text = text.replace(/^##\s+(.+)$/gm, '<h3>$1</h3>');
+
+    // Horizontal rule: ---
+    text = text.replace(/^---$/gm, '<hr>');
+
+    // Blockquote: > text
+    text = text.replace(/^>\s*(.+)$/gm, '<blockquote>$1</blockquote>');
+
     // Bold: **text**
     text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 
     // Italic: *text*
     text = text.replace(/\*(.*?)\*/g, '<em>$1</em>');
 
-    // Bullet lists: lines starting with - or •
-    text = text.replace(/^[\-•]\s(.+)$/gm, '<li>$1</li>');
-    text = text.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>');
-
-    // Numbered lists: lines starting with 1. 2. etc
-    text = text.replace(/^\d+\.\s(.+)$/gm, '<li>$1</li>');
+    // Bullet lists: lines starting with - or • or *
+    text = text.replace(/^[\-•\*]\s+(.+)$/gm, '<li>$1</li>');
+    text = text.replace(/(<li>.*<\/li>\n?)+/g, '<ul style="padding-left: 28px; margin: 8px 0 10px 0;">$&</ul>');    // Numbered lists: lines starting with 1. 2. etc
+    text = text.replace(/^(\d+)\.\s+(.+)$/gm, function(match, num, content) {
+        return '<li value="' + num + '">' + content + '</li>';
+    });
+    text = text.replace(/(<li value="\d+">.*<\/li>\n?)+/g, function(match) {
+        const firstNumMatch = match.match(/value="(\d+)"/);
+        const startVal = firstNumMatch ? firstNumMatch[1] : '1';
+        return '<ol start="' + startVal + '" style="padding-left: 28px; margin: 8px 0 10px 0;">' + match + '</ol>';
+    });
 
     // Line breaks → paragraphs
     var paragraphs = text.split('\n\n');
     text = paragraphs.map(function(p) {
         p = p.trim();
         if (!p) return '';
-        if (p.startsWith('<ul>') || p.startsWith('<ol>') || p.startsWith('<li>')) return p;
-        return '<p>' + p.replace(/\n/g, '<br>') + '</p>';
+        if (p.startsWith('<h') || p.startsWith('<ul>') || p.startsWith('<ol') || p.startsWith('<li') || p.startsWith('<hr>') || p.startsWith('<blockquote>')) return p;
+        return '<p style="margin: 0 0 8px 0;">' + p.replace(/\n/g, '<br>') + '</p>';
     }).join('');
 
     return text;
+}
+
+// ===== Toggle Expand / Maximize Chat Card =====
+function toggleChatExpand() {
+    const layout = document.getElementById('chatLayoutContainer');
+    const btn = document.getElementById('btnToggleExpand');
+    if (!layout || !btn) return;
+
+    const isExpanded = layout.classList.toggle('is-expanded');
+    const iconMax = btn.querySelector('.icon-maximize');
+    const iconMin = btn.querySelector('.icon-minimize');
+
+    if (isExpanded) {
+        if (iconMax) iconMax.style.display = 'none';
+        if (iconMin) iconMin.style.display = 'block';
+        btn.setAttribute('title', 'Kecilkan Tampilan (Normal)');
+        localStorage.setItem('dentai_chat_expanded', 'true');
+    } else {
+        if (iconMax) iconMax.style.display = 'block';
+        if (iconMin) iconMin.style.display = 'none';
+        btn.setAttribute('title', 'Perbesar Tampilan (Lebar Penuh)');
+        localStorage.setItem('dentai_chat_expanded', 'false');
+    }
+    scrollToBottom();
 }
 
 // ===== Loading State =====
@@ -149,3 +249,35 @@ function askQuick(question) {
 function setDetectionContext(context) {
     chatState.detectionContext = context;
 }
+
+// ===== Auto-Initialize from Dataset & Saved JSON Script =====
+document.addEventListener('DOMContentLoaded', function() {
+    const container = document.getElementById('chatContainer');
+    if (container && container.dataset.resultId) {
+        chatState.resultId = container.dataset.resultId;
+    }
+
+    const savedDataEl = document.getElementById('savedChatData');
+    if (savedDataEl && savedDataEl.textContent.trim()) {
+        try {
+            const historyData = JSON.parse(savedDataEl.textContent.trim());
+            initSavedChat(historyData);
+        } catch (e) {
+            console.error('Failed to parse saved chat history:', e);
+        }
+    }
+
+    // Restore expand state if previously set by user
+    if (localStorage.getItem('dentai_chat_expanded') === 'true') {
+        const layout = document.getElementById('chatLayoutContainer');
+        const btn = document.getElementById('btnToggleExpand');
+        if (layout && btn) {
+            layout.classList.add('is-expanded');
+            const iconMax = btn.querySelector('.icon-maximize');
+            const iconMin = btn.querySelector('.icon-minimize');
+            if (iconMax) iconMax.style.display = 'none';
+            if (iconMin) iconMin.style.display = 'block';
+            btn.setAttribute('title', 'Kecilkan Tampilan (Normal)');
+        }
+    }
+});

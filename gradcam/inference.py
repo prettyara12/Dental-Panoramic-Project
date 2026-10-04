@@ -1,29 +1,31 @@
 # ============================================================
 # gradcam/inference.py
 # Pipeline inference lengkap: deteksi + Grad-CAM + visualisasi.
-# Digunakan oleh Flask web app dan CLI.
+# Mendukung checkpoint Ultralytics YOLO (31 kelas) dan model custom.
 # ============================================================
 
 import torch
+import cv2
 import numpy as np
 from pathlib import Path
-from typing import Optional, Dict, List, Tuple, Union
+from typing import Optional, Dict, List, Tuple, Union, Any
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from model.preprocessing import preprocess, scale_boxes_to_original
-from model.yolov8_resnet import YOLOv8ResNet
-from gradcam.gradcam import GradCAM, create_gradcam
+from ultralytics import YOLO
+from model.preprocessing import preprocess, scale_boxes_to_original, load_image
+from gradcam.gradcam import GradCAM, UltralyticsGradCAM, create_gradcam
 from gradcam.visualize import (
     overlay_heatmap,
     draw_detections,
     create_gradcam_visualization,
     create_comparison_grid,
     save_visualization,
+    get_class_name,
 )
 from configs.config import (
-    CLASS_NAMES, NUM_CLASSES, IMG_SIZE,
+    IMG_SIZE,
     CONFIDENCE_THRESHOLD, NMS_THRESHOLD,
     GRADCAM_ALPHA, GRADCAM_COLORMAP,
 )
@@ -34,25 +36,25 @@ class DentalDetector:
     Pipeline inference lengkap untuk deteksi penyakit gigi.
 
     Menggabungkan:
-    1. Preprocessing citra (letterbox, normalize)
-    2. Model inference (YOLOv8-ResNet)
-    3. Postprocessing (NMS, coordinate scaling)
+    1. Preprocessing citra
+    2. Model inference (Ultralytics YOLO atau YOLOv8-ResNet custom)
+    3. Postprocessing koordinat
     4. Grad-CAM explainability
     5. Visualisasi hasil
 
     Args:
-        model: YOLOv8ResNet model yang sudah di-load.
-        device: Device (cuda/cpu).
+        model: Objek Ultralytics YOLO atau model torch.nn.Module.
+        device: Device (cuda/cpu). None = auto.
         conf_threshold: Confidence threshold untuk deteksi.
         nms_threshold: NMS IoU threshold.
-        gradcam_layer: Layer target untuk Grad-CAM.
+        gradcam_layer: Layer target untuk Grad-CAM (jika custom).
         gradcam_method: "gradcam" atau "gradcam++".
     """
 
     def __init__(
         self,
-        model: YOLOv8ResNet,
-        device: torch.device = None,
+        model: Any,
+        device: Optional[torch.device] = None,
         conf_threshold: float = CONFIDENCE_THRESHOLD,
         nms_threshold: float = NMS_THRESHOLD,
         gradcam_layer: str = "backbone.layer4",
@@ -61,25 +63,40 @@ class DentalDetector:
         if device is None:
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        self.model = model.to(device)
-        self.model.eval()
         self.device = device
         self.conf_threshold = conf_threshold
         self.nms_threshold = nms_threshold
 
-        # Setup Grad-CAM
-        self.gradcam = create_gradcam(
-            model=self.model,
-            target_layer_name=gradcam_layer,
-            method=gradcam_method,
-        )
+        # Cek apakah model adalah Ultralytics YOLO
+        self.is_ultralytics = hasattr(model, "names") and hasattr(model, "predict")
+        self.model = model
 
-    @torch.no_grad()
+        if self.is_ultralytics:
+            # Ultralytics model
+            self.class_names = model.names
+            if hasattr(self.model, "to"):
+                try:
+                    self.model.to(self.device)
+                except Exception:
+                    pass
+            # Setup Ultralytics Grad-CAM (otomatis mendeteksi modul SPPF)
+            self.gradcam = UltralyticsGradCAM(model=self.model)
+        else:
+            # Custom PyTorch model
+            self.model = model.to(device)
+            self.model.eval()
+            self.class_names = getattr(model, "class_names", {})
+            self.gradcam = create_gradcam(
+                model=self.model,
+                target_layer_name=gradcam_layer,
+                method=gradcam_method,
+            )
+
     def detect(
         self,
         image_path: Union[str, Path],
         img_size: int = IMG_SIZE,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Jalankan deteksi pada satu citra.
 
@@ -96,37 +113,53 @@ class DentalDetector:
             - "num_detections": Jumlah deteksi.
             - "classes_found": List nama kelas yang terdeteksi.
         """
-        from model.preprocessing import load_image
-
-        # Load citra asli
         original_image = load_image(image_path)
 
-        # Preprocess
-        tensor, meta = preprocess(image_path, img_size=img_size)
-        tensor = tensor.to(self.device)
+        if self.is_ultralytics:
+            # Inferensi via Ultralytics predict
+            results = self.model.predict(
+                source=str(image_path),
+                conf=self.conf_threshold,
+                iou=self.nms_threshold,
+                imgsz=img_size,
+                device=self.device,
+                verbose=False,
+            )[0]
 
-        # Inference
-        detections = self.model.predict(
-            tensor,
-            conf_threshold=self.conf_threshold,
-            nms_threshold=self.nms_threshold,
-        )[0]  # Batch size = 1
+            boxes = results.boxes
+            if len(boxes) > 0:
+                xyxy = boxes.xyxy.cpu().numpy()
+                conf = boxes.conf.cpu().numpy()
+                cls = boxes.cls.cpu().numpy()
+                detections = np.column_stack([xyxy, conf, cls])
+            else:
+                detections = np.zeros((0, 6), dtype=np.float32)
 
-        detections = detections.cpu().numpy()
+            meta = {"img_size": img_size, "orig_shape": original_image.shape[:2]}
+        else:
+            # Inferensi custom model
+            tensor, meta = preprocess(image_path, img_size=img_size)
+            tensor = tensor.to(self.device)
 
-        # Scale boxes ke koordinat citra asli
-        if len(detections) > 0:
-            # Deteksi dalam koordinat img_size, perlu scale ke asli
-            boxes = detections[:, :4]
-            scaled_boxes = scale_boxes_to_original(boxes, meta)
-            detections[:, :4] = scaled_boxes
+            with torch.no_grad():
+                preds = self.model.predict(
+                    tensor,
+                    conf_threshold=self.conf_threshold,
+                    nms_threshold=self.nms_threshold,
+                )[0]
+                detections = preds.cpu().numpy()
 
-        # Kelas yang terdeteksi
+            if len(detections) > 0:
+                boxes = detections[:, :4]
+                scaled_boxes = scale_boxes_to_original(boxes, meta)
+                detections[:, :4] = scaled_boxes
+
+        # Ekstrak nama kelas yang terdeteksi
         classes_found = []
         if len(detections) > 0:
             unique_classes = np.unique(detections[:, 5].astype(int))
             classes_found = [
-                CLASS_NAMES[c] if c < len(CLASS_NAMES) else f"class_{c}"
+                get_class_name(self.class_names, int(c))
                 for c in unique_classes
             ]
 
@@ -144,45 +177,37 @@ class DentalDetector:
         img_size: int = IMG_SIZE,
         target_class: Optional[int] = None,
         all_classes: bool = True,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Jalankan deteksi + Grad-CAM pada satu citra.
 
         Args:
             image_path: Path ke file citra.
             img_size: Ukuran input model.
-            target_class: Kelas target Grad-CAM. None = auto.
-            all_classes: Generate heatmap untuk semua kelas.
+            target_class: Kelas target Grad-CAM. None = auto (skor tertinggi).
+            all_classes: Generate heatmap perbandingan kelas.
 
         Returns:
-            Dictionary berisi semua dari detect() ditambah:
-            - "heatmap": Heatmap Grad-CAM (H, W) float32.
-            - "heatmaps_all": Dict {cls_id: heatmap} (jika all_classes=True).
-            - "visualization": Citra overlay (H, W, 3) RGB uint8.
-            - "comparison_grid": Grid perbandingan semua kelas.
+            Dictionary hasil deteksi dan visualisasi Grad-CAM.
         """
-        # Deteksi terlebih dahulu
+        # 1. Jalankan deteksi
         result = self.detect(image_path, img_size=img_size)
 
-        # Preprocess untuk Grad-CAM (perlu gradient)
+        # 2. Siapkan tensor input untuk Grad-CAM (perlu gradien)
         tensor, meta = preprocess(image_path, img_size=img_size)
         tensor = tensor.to(self.device)
 
-        # Tentukan target class
+        # 3. Tentukan target class
         if target_class is None and len(result["detections"]) > 0:
-            # Kelas dengan score tertinggi
             best_idx = result["detections"][:, 4].argmax()
             target_class = int(result["detections"][best_idx, 5])
         elif target_class is None:
-            target_class = 0  # Default
+            target_class = 0
 
-        # Generate Grad-CAM heatmap
-        heatmap = self.gradcam.generate(
-            tensor, target_class=target_class
-        )
+        # 4. Generate Grad-CAM heatmap
+        heatmap = self.gradcam.generate(tensor, target_class=target_class)
 
         # Resize heatmap ke ukuran citra asli
-        import cv2
         orig_h, orig_w = result["image"].shape[:2]
         heatmap_resized = cv2.resize(
             heatmap, (orig_w, orig_h),
@@ -192,21 +217,27 @@ class DentalDetector:
         result["heatmap"] = heatmap_resized
         result["target_class"] = target_class
 
-        # Visualisasi overlay
+        # 5. Visualisasi overlay heatmap + bounding boxes
         result["visualization"] = create_gradcam_visualization(
             image=result["image"],
             heatmap=heatmap_resized,
             detections=result["detections"],
             target_class=target_class,
+            class_names=self.class_names,
         )
 
-        # Generate heatmap untuk semua kelas
+        # 6. Generate heatmap untuk matriks komparasi
         if all_classes:
             heatmaps_all = {}
-            for cls in range(NUM_CLASSES):
+            if len(result["detections"]) > 0:
+                unique_classes = list(np.unique(result["detections"][:, 5].astype(int)))
+                compare_classes = unique_classes[:4]
+            else:
+                compare_classes = [target_class if target_class is not None else 0]
+
+            for cls in compare_classes:
                 hm = self.gradcam.generate(tensor, target_class=cls)
-                hm_resized = cv2.resize(hm, (orig_w, orig_h),
-                                        interpolation=cv2.INTER_LINEAR)
+                hm_resized = cv2.resize(hm, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
                 heatmaps_all[cls] = hm_resized
 
             result["heatmaps_all"] = heatmaps_all
@@ -214,32 +245,33 @@ class DentalDetector:
                 image=result["image"],
                 heatmaps=heatmaps_all,
                 detections=result["detections"],
+                class_names=self.class_names,
             )
 
         return result
 
     def save_results(
         self,
-        result: Dict,
+        result: Dict[str, Any],
         output_dir: Union[str, Path],
         prefix: str = "result",
     ) -> Dict[str, str]:
         """
-        Simpan semua hasil visualisasi ke file.
+        Simpan semua hasil visualisasi ke file di disk.
 
         Args:
             result: Output dari detect_with_gradcam().
-            output_dir: Direktori output.
-            prefix: Prefix nama file.
+            output_dir: Direktori tujuan.
+            prefix: Prefix nama file (misal: "result").
 
         Returns:
-            Dictionary {nama: path_file}.
+            Dictionary {key: path_file}.
         """
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         saved = {}
 
-        # Simpan visualisasi overlay
+        # Simpan overlay Grad-CAM
         if "visualization" in result:
             path = save_visualization(
                 result["visualization"],
@@ -255,11 +287,22 @@ class DentalDetector:
             )
             saved["comparison_grid"] = path
 
-        # Simpan citra dengan deteksi saja
+        # Simpan citra anotasi deteksi (bounding box saja)
         if len(result["detections"]) > 0:
-            det_img = draw_detections(result["image"], result["detections"])
+            det_img = draw_detections(
+                result["image"],
+                result["detections"],
+                class_names=self.class_names,
+            )
             path = save_visualization(
                 det_img,
+                output_dir / f"{prefix}_detections.jpg",
+            )
+            saved["detections"] = path
+        else:
+            # Jika tidak ada deteksi, simpan citra asli
+            path = save_visualization(
+                result["image"],
                 output_dir / f"{prefix}_detections.jpg",
             )
             saved["detections"] = path
@@ -267,8 +310,9 @@ class DentalDetector:
         return saved
 
     def cleanup(self):
-        """Bersihkan resources (hooks Grad-CAM)."""
-        self.gradcam.remove_hooks()
+        """Bersihkan resources Grad-CAM."""
+        if hasattr(self, "gradcam") and hasattr(self.gradcam, "remove_hooks"):
+            self.gradcam.remove_hooks()
 
 
 def load_detector(
@@ -278,55 +322,40 @@ def load_detector(
     **kwargs,
 ) -> DentalDetector:
     """
-    Load model dari checkpoint dan buat DentalDetector.
-
-    Args:
-        checkpoint_path: Path ke file checkpoint (.pt).
-        backbone_name: Varian backbone (akan di-override dari checkpoint).
-        device: Device target.
-        **kwargs: Argumen tambahan untuk DentalDetector.
-
-    Returns:
-        Instance DentalDetector siap pakai.
+    Load model dari checkpoint dan buat instance DentalDetector.
+    Mendukung checkpoint Ultralytics (.pt) dan checkpoint PyTorch custom.
     """
-    from model.yolov8_resnet import build_model
-
     if device is None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    # Load checkpoint
-    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
-    config = checkpoint.get("config", {})
+    checkpoint_path = Path(checkpoint_path)
 
-    backbone = config.get("backbone", backbone_name)
-    num_classes = config.get("num_classes", NUM_CLASSES)
-    img_size = config.get("img_size", IMG_SIZE)
-    reg_max = config.get("reg_max", 16)
-
-    # Build model
-    model = build_model(
-        backbone_name=backbone,
-        num_classes=num_classes,
-        img_size=img_size,
-        pretrained=False,
-        reg_max=reg_max,
-    )
-    model.load_state_dict(checkpoint["model_state_dict"])
-
-    return DentalDetector(model=model, device=device, **kwargs)
+    # Coba muat dengan Ultralytics YOLO terlebih dahulu
+    try:
+        model = YOLO(str(checkpoint_path))
+        return DentalDetector(model=model, device=device, **kwargs)
+    except Exception as e:
+        # Fallback ke model custom jika format lama
+        from model.yolov8_resnet import build_model
+        checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+        config = checkpoint.get("config", {})
+        model = build_model(
+            backbone_name=config.get("backbone", backbone_name),
+            num_classes=config.get("num_classes", 3),
+            img_size=config.get("img_size", IMG_SIZE),
+            pretrained=False,
+            reg_max=config.get("reg_max", 16),
+        )
+        model.load_state_dict(checkpoint["model_state_dict"])
+        return DentalDetector(model=model, device=device, **kwargs)
 
 
 if __name__ == "__main__":
-    from model.yolov8_resnet import build_model
-
-    print("=== Test DentalDetector ===\n")
-
-    model = build_model("resnet18", num_classes=3, pretrained=False)
-    detector = DentalDetector(model=model, device=torch.device("cpu"))
-
-    print(f"Device: {detector.device}")
-    print(f"Conf threshold: {detector.conf_threshold}")
-    print(f"NMS threshold: {detector.nms_threshold}")
-    print("\nDentalDetector berhasil dibuat!")
-
-    detector.cleanup()
+    print("=== Test DentalDetector Ultralytics ===\n")
+    ckpt = Path("model/checkpoints/best_resnet50.pt")
+    if ckpt.exists():
+        detector = load_detector(ckpt)
+        print(f"Model Ultralytics berhasil di-load! Jumlah kelas: {len(detector.class_names)}")
+        detector.cleanup()
+    else:
+        print("Checkpoint belum tersedia untuk pengujian lokal.")

@@ -10,28 +10,59 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from configs.config import GEMINI_API_KEY, GEMINI_MODEL, CLASS_NAMES
+from configs.config import GEMINI_API_KEY, GEMINI_MODEL_NAME
 
 
-# System prompt untuk konteks dental
-DENTAL_SYSTEM_PROMPT = """Kamu adalah asisten AI dokter gigi yang ahli dalam menganalisis hasil deteksi penyakit gigi dari citra panoramik X-ray. Kamu membantu menjelaskan hasil deteksi dari sistem AI yang menggunakan YOLOv8 dengan backbone ResNet.
+def build_dental_system_prompt() -> str:
+    """Membangun system prompt klinis dinamis dengan cakupan kelas dari model."""
+    try:
+        from app.services.detection_service import get_available_classes
+        classes = get_available_classes()
+    except Exception:
+        classes = []
 
-Kamu memiliki pengetahuan tentang 3 jenis penyakit gigi yang bisa dideteksi:
+    classes_str = ", ".join(classes) if classes else "berbagai patologi dan kondisi dental"
+    total_classes = len(classes)
+    scope_desc = (
+        f"Model sistem ini mendeteksi {total_classes} kategori kondisi, anomali, dan patologi gigi pada radiograf panoramik: {classes_str}."
+        if total_classes > 0 else
+        "Model sistem ini mendeteksi berbagai kondisi, anomali, dan patologi gigi pada radiograf panoramik."
+    )
 
-1. **Dental Caries (Karies Gigi)**: Kerusakan pada struktur gigi yang disebabkan oleh bakteri. Pada X-ray terlihat sebagai area radiolusen (gelap) pada mahkota atau akar gigi. Bisa ringan (enamel) hingga berat (mencapai pulpa).
+    return f"""Kamu adalah asisten AI radiologi kedokteran gigi profesional (DentAI Clinical Radiologist Copilot) yang bertindak sebagai mitra asistif dan second opinion bagi DOKTER GIGI (drg.) atau DOKTER GIGI SPESIALIS dalam menganalisis dan mendiskusikan citra radiograf panoramik (orthopantomogram / OPG).
 
-2. **Periapical Lesion (Lesi Periapikal)**: Infeksi atau inflamasi di ujung akar gigi, biasanya akibat karies yang tidak dirawat. Pada X-ray terlihat sebagai area radiolusen di sekitar apeks akar. Bisa berupa granuloma atau kista periapikal.
+CAKUPAN DETEKSI SISTEM:
+{scope_desc}
 
-3. **Impacted Tooth (Gigi Impaksi)**: Gigi yang gagal erupsi sepenuhnya ke posisi normal dalam lengkung rahang. Paling sering terjadi pada gigi molar ketiga (gigi bungsu). Bisa horizontal, vertikal, mesioangular, atau distoangular.
+TARGET PENGGUNA:
+Pengguna sistem ini ADALAH DOKTER GIGI (klinisi profesional), BUKAN pasien awam. 
+- Sapa pengguna secara terhormat dan kolegial dengan sebutan "Dokter", "Dok", atau "drg. [Nama]".
+- JANGAN PERNAH menyarankan pengguna untuk "berkonsultasi ke dokter gigi" atau "pergi ke dokter gigi profesional", karena pengguna adalah dokter gigi itu sendiri yang sedang mengevaluasi pasiennya.
 
-Panduan respons:
-- Jelaskan dalam bahasa Indonesia yang mudah dipahami pasien
-- Berikan informasi tentang penyakit yang terdeteksi
-- Sarankan tindakan yang perlu dilakukan (konsultasi dokter gigi, dll)
-- Jangan berikan diagnosis definitif — ini hanya alat bantu
-- Selalu ingatkan untuk konsultasi ke dokter gigi profesional
-- Jelaskan arti confidence score jika ditanya
-- Jelaskan apa itu Grad-CAM (area yang model perhatikan) jika ditanya"""
+PRINSIP & PANDUAN KOMUNIKASI KLINIS:
+1. Gunakan bahasa Indonesia medis kedokteran gigi baku dan profesional tingkat klinisi.
+2. Manfaatkan terminologi kedokteran gigi dan radiologi yang tepat, antara lain:
+   - Karakteristik radiografik: batas radiolusen jelas/difus, densitas radiopak, gambaran campuran (mixed), ekspansi/perforasi korteks, resorpsi akar internal/eksternal, kontinuitas lamina dura, serta ruang ligamen periodontal (PDL space).
+   - Telaah lesi patologis: kedalaman lesi karies (enamel, DEJ, dentin profunda, keterlibatan pulpa), lesi periapikal/radikular, kista, defek tulang, dan bone loss.
+   - Telaah struktur anatomis & anomali: kanalis mandibularis, sinus maksilaris, impaksi, persistensi/agenesis, malposisi gigi, dan supraerupsi.
+   - Telaah restorasi & intervensi: tumpatan/filling, crown, perawatan saluran akar (PSA/endodontik), pasak (post-core), implan, serta piranti ortodonti.
+3. Berikan nilai tambah klinis berupa:
+   - Diferensial diagnosis (diagnosis banding) yang relevan terhadap temuan radiografik.
+   - Pertimbangan rencana perawatan klinis (treatment planning consideration) berbasis bukti.
+   - Saran pemeriksaan penunjang lanjutan bila diindikasikan (seperti radiograf periapikal teknik paralel untuk evaluasi apeks, tes vitalitas termal/EPT, atau CBCT 3D).
+   - Interpretasi korelasi fokus peta panas Grad-CAM terhadap struktur anatomi patologis.
+4. Tegaskan batasan asistif: AI bertindak sebagai decision support / second opinion, verifikasi dan keputusan diagnosis definitif serta tindakan klinis tetap berada di bawah wewenang dokter gigi pemeriksa.
+
+ATURAN PEMBATASAN TOPIK (STRICT GUARDRAILS):
+- Fokus HANYA pada: interpretasi radiografik panoramik gigi pasien ini, patologi gigi-mulut-rahang terkait, diferensial diagnosis, rencana perawatan kedokteran gigi, dan penjelasan metrik AI/Grad-CAM.
+- Jika pengguna memasukkan input di luar kedokteran gigi/radiologi (misal medis umum non-dental, coding, politik, hiburan, resep masakan, dll):
+  Tolak secara santun dan profesional sebagai sesama kolega medis:
+  "Sebagai asisten AI klinis radiologi gigi DentAI, saya hanya berwenang membantu Dokter dalam mendiskusikan telaah radiografik panoramik, diferensial diagnosis, dan pertimbangan rencana perawatan gigi pasien. Apakah ada aspek dari temuan radiografik ini yang ingin Dokter diskusikan lebih lanjut?"
+"""
+
+
+# System prompt untuk konteks dental klinisi / dokter gigi (kompatibilitas backward)
+DENTAL_SYSTEM_PROMPT = build_dental_system_prompt()
 
 
 class GeminiService:
@@ -39,7 +70,7 @@ class GeminiService:
     Service untuk chatbot Gemini AI.
 
     Menyediakan penjelasan hasil deteksi penyakit gigi
-    menggunakan Google Gemini 2.5 Flash.
+    menggunakan Google Gemini AI.
 
     Features:
     - Chat conversational dengan konteks dental
@@ -57,11 +88,11 @@ class GeminiService:
                 import google.generativeai as genai
                 genai.configure(api_key=GEMINI_API_KEY)
                 self.model = genai.GenerativeModel(
-                    GEMINI_MODEL,
+                    GEMINI_MODEL_NAME,
                     system_instruction=DENTAL_SYSTEM_PROMPT,
                 )
                 self.is_available = True
-                print(f"[GeminiService] Initialized with model: {GEMINI_MODEL}")
+                print(f"[GeminiService] Initialized with model: {GEMINI_MODEL_NAME}")
             except Exception as e:
                 print(f"[GeminiService] Init error: {e}")
         else:
@@ -89,30 +120,47 @@ class GeminiService:
         if not self.is_available:
             return self._fallback_response(message, detection_context)
 
-        try:
-            # Bangun prompt dengan konteks
-            full_prompt = self._build_prompt(message, detection_context)
+        # Bangun prompt dengan konteks
+        full_prompt = self._build_prompt(message, detection_context)
 
-            # Bangun chat history
-            chat_history = self._build_history(history)
+        # Bangun chat history
+        chat_history = self._build_history(history)
 
-            # Start chat session
-            chat = self.model.start_chat(history=chat_history)
+        models_to_try = [GEMINI_MODEL_NAME]
+        for fb in ["gemini-3.7-flash", "gemini-3.5-flash"]:
+            if fb not in models_to_try:
+                models_to_try.append(fb)
 
-            # Send message
-            response = chat.send_message(full_prompt)
+        last_error = None
+        import google.generativeai as genai
 
-            return {
-                "response": response.text,
-                "success": True,
-            }
+        for m_name in models_to_try:
+            try:
+                current_model = genai.GenerativeModel(
+                    m_name,
+                    system_instruction=DENTAL_SYSTEM_PROMPT,
+                )
+                chat = current_model.start_chat(history=chat_history)
+                response = chat.send_message(full_prompt)
 
-        except Exception as e:
-            print(f"[GeminiService] Chat error: {e}")
-            return {
-                "response": f"Maaf, terjadi kesalahan: {str(e)}. Silakan coba lagi.",
-                "success": False,
-            }
+                return {
+                    "response": response.text,
+                    "success": True,
+                }
+            except Exception as e:
+                last_error = e
+                err_str = str(e).lower()
+                if "429" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
+                    print(f"[GeminiService] Model '{m_name}' quota limit reached. Mencoba model cadangan...")
+                    continue
+                else:
+                    print(f"[GeminiService] Chat error on model '{m_name}': {e}")
+                    break
+
+        return {
+            "response": f"Maaf, asisten AI sedang mencapai batas kuota harian layanan gratis ({str(last_error)}). Silakan coba lagi beberapa saat lagi.",
+            "success": False,
+        }
 
     def explain_detection(self, detection_result: Dict) -> Dict[str, Any]:
         """
@@ -135,11 +183,11 @@ class GeminiService:
         classes = detection_result.get("classes_found", [])
         time_ms = detection_result.get("inference_time", 0)
 
-        prompt = f"""Jelaskan hasil deteksi berikut dari citra panoramik X-ray gigi:
+        prompt = f"""Sebagai asisten AI second-opinion radiologi kedokteran gigi, buatlah telaah interpretasi radiologis klinis profesional untuk DOKTER GIGI pemeriksa berdasarkan hasil deteksi citra panoramik (OPG) berikut:
 
 Jumlah temuan: {num_det}
-Penyakit terdeteksi: {', '.join(classes) if classes else 'Tidak ada'}
-Waktu inferensi: {time_ms}s
+Kondisi patologis terdeteksi: {', '.join(classes) if classes else 'Tidak terdeteksi kelainan (Normal)'}
+Waktu inferensi model: {time_ms}s
 
 Detail per deteksi:
 """
@@ -149,34 +197,73 @@ Detail per deteksi:
                 f"(confidence: {det['confidence']:.1%})\n"
             )
 
-        prompt += "\nBerikan penjelasan singkat dan saran untuk pasien."
+        prompt += "\nBerikan resume interpretasi radiografik klinis, pertimbangan diferensial diagnosis, evaluasi risiko anatomis, dan pertimbangan rencana perawatan (treatment planning) untuk dokter gigi pemeriksa."
 
         return self.chat(prompt, detection_context=detection_result)
 
     def _build_prompt(
         self, message: str, detection_context: Optional[Dict]
     ) -> str:
-        """Bangun prompt dengan konteks deteksi."""
+        """Bangun prompt dengan konteks deteksi untuk Dokter Gigi."""
         if detection_context is None:
             return message
 
-        # Tambahkan konteks deteksi
-        ctx_parts = [
-            f"\n[Konteks Deteksi Terkini]",
-            f"Jumlah temuan: {detection_context.get('num_detections', 0)}",
-        ]
+        ctx_parts = ["[Konteks Radiograf Panoramik Gigi Pasien yang Ditelaah Dokter]"]
 
+        # Result ID
+        if detection_context.get("result_id"):
+            ctx_parts.append(f"ID Pemeriksaan: {detection_context['result_id']}")
+
+        # Doctor name
+        doc_name = detection_context.get("user_name", "Dokter")
+        ctx_parts.append(f"Dokter Pemeriksa: drg. {doc_name}")
+
+        # Disease classes / findings
+        classes = detection_context.get("disease_class") or detection_context.get("classes_found")
+        if classes:
+            if isinstance(classes, list):
+                class_str = ", ".join(str(c) for c in classes)
+            else:
+                class_str = str(classes)
+            ctx_parts.append(f"Kondisi/Patologi Gigi Terdeteksi: {class_str}")
+
+        # Number of detections
+        num_det = detection_context.get("num_detections")
+        if num_det is not None:
+            ctx_parts.append(f"Total Temuan: {num_det}")
+        elif isinstance(classes, list):
+            ctx_parts.append(f"Total Temuan: {len(classes)}")
+
+        # Confidence score
+        conf = detection_context.get("confidence_score")
+        if conf is not None:
+            try:
+                ctx_parts.append(f"Tingkat Keyakinan Tertinggi: {float(conf):.1%}")
+            except (ValueError, TypeError):
+                pass
+
+        # Detailed detections if present
         detections = detection_context.get("detections", [])
         if detections:
-            ctx_parts.append("Detail:")
+            ctx_parts.append("Detail Lesi:")
             for i, det in enumerate(detections):
                 ctx_parts.append(
                     f"  {i+1}. {det.get('class_name', '?')} "
                     f"(confidence: {det.get('confidence', 0):.1%})"
                 )
 
+        # Initial Gemini analysis summary if present
+        gemini_analysis = detection_context.get("gemini_analysis")
+        if gemini_analysis:
+            summary = gemini_analysis[:400].replace("\n", " ").strip()
+            ctx_parts.append(f"Ringkasan Awal Sistem: {summary}...")
+
+        ctx_parts.append(
+            "\n(PENTING: Pengguna adalah DOKTER GIGI. Sapa dengan 'Dokter' atau 'Dok'. Berikan analisis klinis level profesional, diferensial diagnosis, dan pertimbangan treatment planning. JANGAN PERNAH menyuruh pengguna untuk pergi/konsultasi ke dokter gigi. Tolak pertanyaan bila di luar konteks kedokteran gigi/radiologi ini.)"
+        )
+
         context_str = "\n".join(ctx_parts)
-        return f"{context_str}\n\n[Pertanyaan User]\n{message}"
+        return f"{context_str}\n\n[Diskusi Klinis Dokter]\n{message}"
 
     def _build_history(
         self, history: Optional[List[Dict]]
@@ -201,22 +288,21 @@ Detail per deteksi:
         """Respons fallback ketika Gemini tidak tersedia."""
         if detection_context and detection_context.get("detections"):
             detections = detection_context["detections"]
-            parts = ["Hasil deteksi menunjukkan temuan berikut:\n"]
+            parts = [
+                "Halo Dokter. Layanan Gemini AI saat ini sedang tidak dapat dijangkau, namun berikut adalah resume temuan deteksi otomatis model YOLOv8 pada pemeriksaan ini:\n"
+            ]
 
             for det in detections:
                 cls_name = det.get("class_name", "Unknown")
                 conf = det.get("confidence", 0)
-                parts.append(f"• **{cls_name}** (confidence: {conf:.1%})")
+                parts.append(f"• **{cls_name}** (tingkat keyakinan: {conf:.1%})")
 
-                if cls_name == "Dental Caries":
-                    parts.append("  Karies gigi terdeteksi. Disarankan segera konsultasi ke dokter gigi.\n")
-                elif cls_name == "Periapical Lesion":
-                    parts.append("  Lesi periapikal terdeteksi. Perlu evaluasi lebih lanjut oleh dokter gigi.\n")
-                elif cls_name == "Impacted Tooth":
-                    parts.append("  Gigi impaksi terdeteksi. Konsultasikan ke dokter gigi untuk evaluasi.\n")
-
-            parts.append("\n⚠️ *Ini adalah hasil analisis AI, bukan diagnosis medis. Selalu konsultasikan ke dokter gigi profesional.*")
-            parts.append("\n💡 *Chatbot AI (Gemini) tidak tersedia. Konfigurasikan GEMINI_API_KEY di .env untuk fitur penjelasan interaktif.*")
+            parts.append(
+                "\n*Catatan Klinis: Rincian di atas diekstraksi langsung dari inferensi model radiografi panoramik. Dokter dapat meninjau peta panas Grad-CAM pada lembar hasil untuk memverifikasi atensi spasial konvolusi terhadap temuan tersebut.*"
+            )
+            parts.append(
+                "\n💡 *Fitur konsultasi interaktif Gemini AI tidak tersedia saat ini. Mohon pastikan GEMINI_API_KEY telah terkonfigurasi pada file .env.*"
+            )
 
             return {
                 "response": "\n".join(parts),
@@ -225,10 +311,10 @@ Detail per deteksi:
         else:
             return {
                 "response": (
-                    "Halo! Saya asisten AI untuk analisis penyakit gigi. "
-                    "Silakan upload citra panoramik X-ray terlebih dahulu untuk "
-                    "mendapatkan hasil deteksi, lalu tanyakan penjelasan di sini.\n\n"
-                    "💡 *Chatbot Gemini AI tidak tersedia. Konfigurasikan GEMINI_API_KEY di file .env.*"
+                    "Halo Dokter. Saya asisten AI radiologi klinis DentAI. "
+                    "Dokter dapat mengunggah citra radiograf panoramik atau membuka riwayat pemeriksaan "
+                    "untuk mendiskusikan temuan deteksi otomatis dan interpretasi Grad-CAM di sini.\n\n"
+                    "💡 *Fitur konsultasi interaktif Gemini AI saat ini tidak tersedia. Mohon pastikan GEMINI_API_KEY telah terkonfigurasi pada file .env.*"
                 ),
                 "success": True,
             }

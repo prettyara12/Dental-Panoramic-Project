@@ -17,7 +17,10 @@ import json
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from configs.config import UPLOAD_FOLDER, ALLOWED_EXTENSIONS
+from configs.config import (
+    UPLOAD_FOLDER, ALLOWED_EXTENSIONS,
+    AVAILABLE_BACKBONES, DEFAULT_BACKBONE, CHECKPOINTS_DIR,
+)
 
 detection_bp = Blueprint("detection", __name__)
 
@@ -58,11 +61,60 @@ def allowed_file(filename: str) -> bool:
     )
 
 
+@detection_bp.route("/available-backbones", methods=["GET"])
+def get_available_backbones():
+    """
+    Endpoint untuk mendapatkan daftar varian backbone yang tersedia.
+    Mengembalikan status ketersediaan file checkpoint best_<nama>.pt,
+    serta jumlah dan daftar kelas jika file ditemukan.
+    """
+    service = _get_detection_service()
+    backbones_info = []
+
+    for name in AVAILABLE_BACKBONES:
+        ckpt_path = CHECKPOINTS_DIR / f"best_{name}.pt"
+        exists = ckpt_path.exists()
+
+        info = {
+            "name": name,
+            "available": exists,
+            "filename": ckpt_path.name if exists else f"best_{name}.pt",
+            "num_classes": 0,
+            "classes": {},
+        }
+
+        if exists:
+            try:
+                detector = service.get_detector(name)
+                model_names = detector.class_names
+                info["num_classes"] = len(model_names)
+                if isinstance(model_names, dict):
+                    info["classes"] = {str(k): v for k, v in model_names.items()}
+                else:
+                    info["classes"] = {str(i): v for i, v in enumerate(model_names)}
+            except Exception as e:
+                info["error"] = str(e)
+
+        backbones_info.append(info)
+
+    return jsonify({
+        "success": True,
+        "default_backbone": DEFAULT_BACKBONE,
+        "backbones": backbones_info,
+    })
+
+
 @detection_bp.route("/", methods=["GET"])
 @login_required
 def upload_page():
     """Halaman upload citra."""
-    return render_template("detect.html")
+    from app.services.detection_service import get_available_classes
+    classes = get_available_classes()
+    return render_template(
+        "detect.html",
+        all_classes=classes,
+        total_classes=len(classes),
+    )
 
 
 @detection_bp.route("/run", methods=["POST"])
@@ -70,8 +122,17 @@ def upload_page():
 def run_detection():
     """
     Endpoint untuk menjalankan deteksi.
-    Menerima file upload via form atau AJAX.
+    Menerima file upload via form atau AJAX beserta pilihan backbone.
     """
+    # Validasi parameter backbone
+    backbone = request.form.get("backbone", DEFAULT_BACKBONE).lower().strip()
+    if backbone not in AVAILABLE_BACKBONES:
+        error_msg = f"Varian backbone '{backbone}' tidak valid. Pilihan: {', '.join(AVAILABLE_BACKBONES)}"
+        if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify({"success": False, "error": error_msg, "detections": []}), 400
+        flash(error_msg, "error")
+        return redirect(url_for("detection.upload_page")), 400
+
     # Validasi file
     if "image" not in request.files:
         flash("Tidak ada file yang dipilih", "error")
@@ -95,12 +156,21 @@ def run_detection():
     filepath = UPLOAD_FOLDER / filename
     file.save(str(filepath))
 
-    # Jalankan deteksi
+    # Pastikan model detector tersedia untuk backbone yang diminta
     service = _get_detection_service()
-    with_gradcam = request.form.get("gradcam", "true").lower() == "true"
+    try:
+        service.get_detector(backbone)
+    except FileNotFoundError as fnf_err:
+        if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify({"success": False, "error": str(fnf_err), "detections": []}), 400
+        flash(str(fnf_err), "error")
+        return redirect(url_for("detection.upload_page"))
 
+    # Jalankan deteksi
+    with_gradcam = request.form.get("gradcam", "true").lower() == "true"
     result = service.run_detection(
         image_path=str(filepath),
+        backbone=backbone,
         with_gradcam=with_gradcam,
     )
 
@@ -111,15 +181,19 @@ def run_detection():
         explanation = gemini.explain_detection(result)
         gemini_text = explanation.get("response", "") if explanation.get("success") else ""
 
-        # Prepare bounding boxes and confidences
+        # Ekstrak bounding box dan confidence scores secara aman
         boxes = []
         scores = []
         if len(result.get("detections", [])) > 0:
             for det in result["detections"]:
-                # format: [x, y, w, h, score, class]
-                boxes.append(det[:4])
-                scores.append(float(det[4]))
-        
+                if isinstance(det, dict):
+                    bbox = det.get("bbox", {})
+                    boxes.append([bbox.get("x1", 0), bbox.get("y1", 0), bbox.get("x2", 0), bbox.get("y2", 0)])
+                    scores.append(float(det.get("confidence", 0.0)))
+                elif isinstance(det, (list, tuple)):
+                    boxes.append(list(det[:4]))
+                    scores.append(float(det[4]))
+
         max_score = max(scores) if scores else 0.0
 
         db = _get_supabase_service()

@@ -36,54 +36,70 @@
     </div>
 </section>
 
-<!-- Pathologies Covered Section -->
+<!-- Pathologies & Anatomical Conditions Section -->
 <section class="section">
     <div class="container">
         <div style="text-align: center; margin-bottom: var(--space-2xl);">
-            <span class="badge badge-clinical" style="margin-bottom: 4px;">Fokus Klinis</span>
-            <h2>Klasifikasi Target Penyakit Gigi</h2>
-            <p style="color: var(--text-secondary); max-width: 600px; margin: 0 auto;">
-                Tiga patologi gigi primer yang diekstraksi dan dilokalisasi berdasarkan radiolusen dan orientasi anatomi.
+            <span class="badge badge-clinical" style="margin-bottom: 4px;">Cakupan Deteksi</span>
+            <h2>Klasifikasi Kondisi & Patologi Gigi</h2>
+            <p style="color: var(--text-secondary); max-width: 650px; margin: 0 auto; font-size: 1rem; line-height: 1.6;">
+                Sistem mampu mendeteksi {{ total_classes }} jenis kondisi dan anomali gigi pada radiograf panoramik secara otomatis melalui model deep learning YOLOv8.
             </p>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-lg);">
-            <!-- Caries -->
-            <div class="card" style="border-top: 4px solid var(--pathology-caries);">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-sm);">
-                    <span class="badge badge-caries">Kelas 0</span>
-                    <span class="text-mono" style="font-size: 0.8rem; color: var(--text-muted);">Mahkota / Akar</span>
-                </div>
-                <h3 style="margin-bottom: var(--space-xs); color: var(--text-primary);">Dental Caries</h3>
-                <p style="font-size: 0.9rem; color: var(--text-secondary);">
-                    Kerusakan jaringan keras gigi akibat asam bakteri kariogenik. Pada radiograf panoramik teridentifikasi sebagai bayangan radiolusen berbatas tidak tegas pada enamel, dentin, atau sementum.
-                </p>
-            </div>
+        <style>
+            .class-card-item {
+                padding: var(--space-md);
+                border-left: 3px solid var(--brand-accent);
+                background: var(--bg-surface);
+            }
+            .class-card-extra {
+                display: none;
+            }
+        </style>
 
-            <!-- Periapical -->
-            <div class="card" style="border-top: 4px solid var(--pathology-periapical);">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-sm);">
-                    <span class="badge badge-periapical">Kelas 1</span>
-                    <span class="text-mono" style="font-size: 0.8rem; color: var(--text-muted);">Apeks Periapikal</span>
+        <div id="classesGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-md);">
+            {% for kelas in all_classes %}
+            <div class="card class-card-item{% if loop.index > 8 %} class-card-extra{% endif %}">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);">
+                    <span class="badge badge-clinical" style="font-size: 0.72rem; padding: 2px 8px;">Kelas {{ "%02d"|format(loop.index) }}</span>
+                    <span class="text-mono" style="font-size: 0.75rem; color: var(--text-muted);">YOLOv8</span>
                 </div>
-                <h3 style="margin-bottom: var(--space-xs); color: var(--text-primary);">Periapical Lesion</h3>
-                <p style="font-size: 0.9rem; color: var(--text-secondary);">
-                    Inflamasi di ujung apeks akar gigi yang diakibatkan oleh nekrosis pulpa akibat karies lanjut. Tampak radiografik berupa lesi radiolusen berbatas jelas atau difus di area foramen apikal.
-                </p>
+                <h4 style="margin: 0; color: var(--text-primary); font-size: 0.95rem; font-weight: 600;">
+                    {{ kelas }}
+                </h4>
             </div>
-
-            <!-- Impacted -->
-            <div class="card" style="border-top: 4px solid var(--pathology-impacted);">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-sm);">
-                    <span class="badge badge-impacted">Kelas 2</span>
-                    <span class="text-mono" style="font-size: 0.8rem; color: var(--text-muted);">Lengkung Mandibula / Maksila</span>
-                </div>
-                <h3 style="margin-bottom: var(--space-xs); color: var(--text-primary);">Impacted Tooth</h3>
-                <p style="font-size: 0.9rem; color: var(--text-secondary);">
-                    Kondisi gigi yang terhalang erupsi sempurna ke posisi fungsional normal oleh gigi tetangga atau kepadatan tulang. Kerap terjadi pada molar ketiga (M3) dengan klasifikasi angulasi Winter/Pell-Gregory.
-                </p>
-            </div>
+            {% endfor %}
         </div>
+
+        {% if total_classes > 8 %}
+        <div style="text-align: center; margin-top: var(--space-xl);">
+            <button type="button"
+                    id="btnToggleAllClasses"
+                    class="btn btn-secondary"
+                    onclick="toggleClassesGrid()"
+                    style="min-width: 220px; font-weight: 500;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right: 6px;">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="8 12 12 16 16 12"></polyline>
+                    <line x1="12" y1="8" x2="12" y2="16"></line>
+                </svg>
+                <span id="toggleClassesBtnText">Lihat Semua {{ total_classes }} Kelas</span>
+            </button>
+        </div>
+        <script>
+            function toggleClassesGrid() {
+                var extraCards = document.querySelectorAll('.class-card-extra');
+                var btnText = document.getElementById('toggleClassesBtnText');
+                if (!extraCards.length) return;
+                var isHidden = window.getComputedStyle(extraCards[0]).display === 'none';
+                extraCards.forEach(function(card) {
+                    card.style.display = isHidden ? 'block' : 'none';
+                });
+                btnText.textContent = isHidden ? 'Tampilkan Lebih Sedikit' : 'Lihat Semua {{ total_classes }} Kelas';
+            }
+        </script>
+        {% endif %}
     </div>
 </section>
 

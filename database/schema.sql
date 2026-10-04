@@ -32,6 +32,7 @@ CREATE TABLE history (
     bounding_box TEXT,
     confidence_score NUMERIC,
     gemini_analysis TEXT,
+    chat_history TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

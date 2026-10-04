@@ -7,7 +7,7 @@
 import cv2
 import numpy as np
 from pathlib import Path
-from typing import Optional, Tuple, List, Dict, Union
+from typing import Optional, Tuple, List, Dict, Union, Any
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -30,10 +30,31 @@ COLORMAP_OPTIONS = {
 
 # Warna per kelas untuk bounding box (BGR format OpenCV)
 CLASS_COLORS = {
-    0: (0, 0, 255),     # Dental Caries — Merah
-    1: (0, 165, 255),   # Periapical Lesion — Oranye
-    2: (0, 255, 255),   # Impacted Tooth — Kuning
+    0: (0, 0, 255),     # Caries — Merah
+    1: (0, 165, 255),   # Crown — Oranye
+    2: (0, 255, 255),   # Filling — Kuning
 }
+
+
+def get_class_color(cls_id: int) -> Tuple[int, int, int]:
+    """Menghasilkan warna konsisten per class_id (BGR format OpenCV)."""
+    if cls_id in CLASS_COLORS:
+        return CLASS_COLORS[cls_id]
+    hue = int((cls_id * 137.5) % 180)
+    hsv = np.uint8([[[hue, 220, 240]]])
+    bgr = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)[0][0]
+    return (int(bgr[0]), int(bgr[1]), int(bgr[2]))
+
+
+def get_class_name(class_names: Any, cls_id: int) -> str:
+    """Mengambil nama label kelas secara aman dari dict (model.names) atau list."""
+    if class_names is None:
+        return f"class_{cls_id}"
+    if isinstance(class_names, dict):
+        return str(class_names.get(cls_id, class_names.get(str(cls_id), f"class_{cls_id}")))
+    if isinstance(class_names, (list, tuple)):
+        return class_names[cls_id] if cls_id < len(class_names) else f"class_{cls_id}"
+    return f"class_{cls_id}"
 
 
 def apply_colormap(
@@ -102,7 +123,7 @@ def overlay_heatmap(
 def draw_detections(
     image: np.ndarray,
     detections: np.ndarray,
-    class_names: List[str] = CLASS_NAMES,
+    class_names: Any = None,
     line_thickness: int = 2,
     font_scale: float = 0.6,
 ) -> np.ndarray:
@@ -112,7 +133,7 @@ def draw_detections(
     Args:
         image: Citra (H, W, 3), RGB, uint8.
         detections: Array (N, 6) — [x1, y1, x2, y2, score, class_id].
-        class_names: Nama kelas.
+        class_names: Mapping nama kelas (dict dari model.names atau list).
         line_thickness: Ketebalan garis bbox.
         font_scale: Ukuran font label.
 
@@ -127,14 +148,14 @@ def draw_detections(
         cls_id = int(cls_id)
         x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
 
-        # Warna kelas
-        color = CLASS_COLORS.get(cls_id, (255, 255, 255))
+        # Warna kelas dinamis
+        color = get_class_color(cls_id)
 
         # Gambar bbox
         cv2.rectangle(img_bgr, (x1, y1), (x2, y2), color, line_thickness)
 
-        # Label
-        cls_name = class_names[cls_id] if cls_id < len(class_names) else f"cls_{cls_id}"
+        # Label kelas dinamis
+        cls_name = get_class_name(class_names, cls_id)
         label = f"{cls_name} {score:.2f}"
 
         # Background label
@@ -165,7 +186,7 @@ def create_gradcam_visualization(
     target_class: Optional[int] = None,
     alpha: float = GRADCAM_ALPHA,
     colormap: str = GRADCAM_COLORMAP,
-    class_names: List[str] = CLASS_NAMES,
+    class_names: Any = None,
 ) -> np.ndarray:
     """
     Buat visualisasi Grad-CAM lengkap: overlay + deteksi.
@@ -182,7 +203,7 @@ def create_gradcam_visualization(
         target_class: Kelas target Grad-CAM (untuk label).
         alpha: Transparansi overlay.
         colormap: Nama colormap.
-        class_names: Nama kelas.
+        class_names: Mapping nama kelas (dict atau list).
 
     Returns:
         Citra visualisasi (H, W, 3), RGB, uint8.
@@ -196,7 +217,7 @@ def create_gradcam_visualization(
 
     # Step 3: Label kelas target (pojok kiri atas)
     if target_class is not None:
-        cls_name = class_names[target_class] if target_class < len(class_names) else f"cls_{target_class}"
+        cls_name = get_class_name(class_names, target_class)
         label = f"Grad-CAM: {cls_name}"
         vis_bgr = cv2.cvtColor(vis, cv2.COLOR_RGB2BGR)
         cv2.putText(
@@ -219,7 +240,7 @@ def create_comparison_grid(
     detections: Optional[np.ndarray] = None,
     alpha: float = GRADCAM_ALPHA,
     colormap: str = GRADCAM_COLORMAP,
-    class_names: List[str] = CLASS_NAMES,
+    class_names: Any = None,
 ) -> np.ndarray:
     """
     Buat grid perbandingan Grad-CAM untuk semua kelas.

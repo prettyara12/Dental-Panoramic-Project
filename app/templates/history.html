@@ -79,6 +79,7 @@
             <table class="table" id="historyTable">
                 <thead>
                     <tr>
+                        <th scope="col" style="width: 125px;">ID Rekam</th>
                         <th scope="col">Waktu Pemeriksaan</th>
                         <th scope="col">Identitas Berkas</th>
                         <th scope="col">Total Lesi</th>
@@ -90,7 +91,12 @@
                 <tbody id="historyBody">
                     {% for record in history %}
                     <tr class="history-row"
-                        data-search="{{ record.original_image|lower }} {{ (record.disease_class|join(' '))|lower if record.disease_class else 'normal' }}">
+                        data-search="{{ record.result_id|lower }} {{ record.original_image|lower }} {{ (record.disease_class|join(' '))|lower if record.disease_class else 'normal' }}">
+                        <td>
+                            <span class="text-mono" style="font-weight: 700; color: #166534; background-color: #ecfdf5; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: var(--radius-sm); font-size: 0.82rem; display: inline-block;">
+                                #{{ record.result_id }}
+                            </span>
+                        </td>
                         <td style="white-space: nowrap; font-size: 0.85rem;" class="text-mono">
                             {% if record.created_at %}
                                 {{ record.created_at[:16].replace('T', ' ') }}
@@ -141,7 +147,7 @@
                                    title="Buka laporan visualisasi">
                                     <span>Detail</span>
                                 </a>
-                                <a href="{{ url_for('chatbot.chat_page') }}"
+                                <a href="{{ url_for('chatbot.chat_page', result_id=record.result_id) }}"
                                    class="btn btn-secondary btn-sm"
                                    title="Tanyakan temuan ini ke AI Konsultasi">
                                     <span>Konsultasi</span>

@@ -29,12 +29,16 @@ TEST_LABELS_DIR = SPLITS_DIR / "test" / "labels"
 
 # ----- Model Paths -----
 CHECKPOINTS_DIR = PROJECT_ROOT / "model" / "checkpoints"
+CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
 RESULTS_DIR = PROJECT_ROOT / "model" / "results"
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # ----- Kelas Penyakit -----
-NUM_CLASSES = 3
-CLASS_NAMES = ["Dental Caries", "Periapical Lesion", "Impacted Tooth"]
-CLASS_MAP = {i: name for i, name in enumerate(CLASS_NAMES)}
+# NUM_CLASSES dan CLASS_NAMES statis (hardcoded 3 kelas) dinonaktifkan.
+# Jumlah dan label kelas sekarang bersifat dinamis dan diambil langsung dari atribut `model.names`
+# pada checkpoint Ultralytics (.pt) saat model di-load (sumber kebenaran tunggal 31 kelas).
+NUM_CLASSES = None  # Dinonaktifkan: jumlah kelas sekarang dinamis via model.names
+CLASS_NAMES = None  # Dinonaktifkan: label kelas sekarang dinamis via model.names
 
 # ----- Preprocessing -----
 IMG_SIZE = 640                   # Input size untuk YOLOv8
@@ -70,7 +74,7 @@ VAL_RATIO = 0.15
 TEST_RATIO = 0.15
 
 # ----- Backbone Variants -----
-AVAILABLE_BACKBONES = ["resnet18", "resnet34", "resnet50", "resnet101"]
+AVAILABLE_BACKBONES = ["resnet18", "resnet34", "resnet50", "resnet101", "resnet152"]
 DEFAULT_BACKBONE = "resnet50"
 
 # ----- Evaluation -----
@@ -96,7 +100,8 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 
 # ----- Gemini AI -----
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-3.8-flash")
+GEMINI_MODEL = GEMINI_MODEL_NAME  # Alias untuk backward compatibility
 
 # ----- Grad-CAM -----
 GRADCAM_COLORMAP = "jet"        # Colormap: merah = tinggi, biru = rendah

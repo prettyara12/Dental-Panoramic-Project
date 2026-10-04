@@ -31,8 +31,8 @@ def login():
         return redirect(url_for("detection.upload_page"))
         
     if request.method == "POST":
-        email = request.form.get("email")
-        password = request.form.get("password")
+        email = (request.form.get("email") or "").strip()
+        password = request.form.get("password") or ""
         
         if not email or not password:
             flash("Email dan Password harus diisi.", "error")
@@ -57,9 +57,9 @@ def register():
         return redirect(url_for("detection.upload_page"))
         
     if request.method == "POST":
-        fullname = request.form.get("fullname")
-        email = request.form.get("email")
-        password = request.form.get("password")
+        fullname = (request.form.get("fullname") or "").strip()
+        email = (request.form.get("email") or "").strip()
+        password = request.form.get("password") or ""
         
         if not fullname or not email or not password:
             flash("Semua field harus diisi.", "error")

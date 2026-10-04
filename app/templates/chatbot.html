@@ -3,25 +3,89 @@
 
 {% block content %}
 <section class="section" style="padding-top: var(--space-md);">
-    <div class="container" style="max-width: 880px;">
-        <div style="text-align: center; margin-bottom: var(--space-lg);">
+    <div class="container chat-layout-container" id="chatLayoutContainer">
+        <div style="text-align: center; margin-bottom: var(--space-lg);" id="chatHeaderHero">
             <span class="badge badge-clinical" style="margin-bottom: 4px;">Asisten Riset</span>
             <h1>Konsultasi Cerdas Patologi Gigi</h1>
             <p style="color: var(--text-secondary); max-width: 620px; margin: 0 auto; font-size: 0.92rem;">
-                Tanyakan interpretasi klinis mengenai hasil deteksi radiograf panoramik, klasifikasi karies, lesi periapikal, dan gigi impaksi.
+                Tanyakan interpretasi klinis mengenai hasil deteksi radiograf panoramik, klasifikasi kondisi gigi YOLOv8, dan interpretasi atensi Grad-CAM.
             </p>
         </div>
 
         <!-- Chat Container -->
-        <div class="chat-container">
+        <div class="chat-container" id="chatContainer" data-result-id="{{ result_id or '' }}">
             <!-- Header bar -->
             <div class="chat-header">
                 <div style="display: flex; align-items: center; gap: var(--space-xs);">
                     <div style="width: 10px; height: 10px; border-radius: 50%; background-color: var(--status-success);" title="Layanan aktif"></div>
-                    <span class="chat-header-title">DentAI Assistant (Gemini 2.5 Flash)</span>
+                    <span class="chat-header-title">DentAI Assistant (Gemini AI)</span>
                 </div>
-                <span class="badge badge-clinical">Mode Interaktif</span>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span class="badge badge-clinical">Mode Interaktif</span>
+                    <button type="button"
+                            class="chat-header-btn"
+                            id="btnToggleExpand"
+                            onclick="toggleChatExpand()"
+                            title="Perbesar Tampilan (Lebar Penuh)"
+                            aria-label="Perbesar ukuran card chatbot">
+                        <!-- Maximize Icon -->
+                        <svg class="icon-maximize" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="15 3 21 3 21 9"></polyline>
+                            <polyline points="9 21 3 21 3 15"></polyline>
+                            <line x1="21" y1="3" x2="14" y2="10"></line>
+                            <line x1="3" y1="21" x2="10" y2="14"></line>
+                        </svg>
+                        <!-- Minimize Icon -->
+                        <svg class="icon-minimize" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: none;">
+                            <polyline points="4 14 10 14 10 20"></polyline>
+                            <polyline points="20 10 14 10 14 4"></polyline>
+                            <line x1="14" y1="10" x2="21" y2="3"></line>
+                            <line x1="3" y1="21" x2="10" y2="14"></line>
+                        </svg>
+                    </button>
+                </div>
             </div>
+
+            {% if active_record %}
+            <!-- Active Examination Banner -->
+            <div class="active-context-banner">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div class="active-context-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                            </svg>
+                        </div>
+                        <div>
+                            <div style="font-weight: 700; color: #166534; font-size: 0.88rem;">
+                                Konteks Rekam Pemeriksaan Radiografik: #{{ result_id }}
+                            </div>
+                            <div style="font-size: 0.8rem; color: #15803d;">
+                                Temuan Terdeteksi: <strong>{{ active_record.disease_class|join(', ') if active_record.disease_class else 'Tidak terdeteksi kelainan (Normal)' }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <button type="button"
+                                class="btn btn-secondary btn-sm"
+                                id="btnResetChat"
+                                onclick="resetChat()"
+                                style="font-size: 0.78rem; padding: 4px 10px; color: var(--status-danger); border-color: #fca5a5;"
+                                title="Hapus riwayat konsultasi dan mulai diskusi baru untuk rekam ini">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="1 4 1 10 7 10"></polyline>
+                                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                            </svg>
+                            <span>Reset Percakapan</span>
+                        </button>
+                        <a href="{{ url_for('detection.result_page', result_id=result_id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.78rem; padding: 4px 10px;">
+                            Lihat Laporan Deteksi
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
 
             <!-- Chat Messages -->
             <div class="chat-messages" id="chatMessages" role="log" aria-live="polite">
@@ -34,34 +98,60 @@
                     </div>
                     <div class="chat-bubble">
                         <p style="font-weight: 600; margin-bottom: 4px; color: var(--brand-primary);">
-                            Selamat datang di Asisten Konsultasi DentAI.
+                            Selamat datang di Asisten Radiologi Klinis DentAI (Clinical Copilot).
                         </p>
+                        {% if active_record %}
                         <p>
-                            Saya dirancang untuk membantu Anda memahami temuan radiografik panoramik gigi, antara lain:
+                            Sesi ini bertindak sebagai mitra <em>second opinion</em> klinis bagi Dokter dalam menelaah rekam pemeriksaan radiografik panoramik <strong>#{{ result_id }}</strong>:
                         </p>
                         <ul style="margin: var(--space-xs) 0 var(--space-sm) var(--space-lg); line-height: 1.6;">
-                            <li>Penjelasan patologi <strong>Dental Caries</strong>, <strong>Periapical Lesion</strong>, dan <strong>Impacted Tooth</strong>.</li>
-                            <li>Interpretasi area aktivasi peta panas <strong>Grad-CAM</strong> pada citra.</li>
-                            <li>Referensi rekomendasi tindakan medis preventif dan kuratif.</li>
+                            {% if active_record.disease_class %}
+                                {% for cls in active_record.disease_class %}
+                                <li>Evaluasi radiologis dan diferensial diagnosis kondisi <strong>{{ cls }}</strong>.</li>
+                                {% endfor %}
+                            {% else %}
+                                <li>Analisis citra radiografik panoramik gigi normal.</li>
+                            {% endif %}
+                            <li>Korelasi area fokus aktivasi konvolusi <strong>Grad-CAM</strong> pada lesi.</li>
+                            <li>Pertimbangan rencana perawatan (treatment planning) dan indikasi foto penunjang lanjutan (CBCT / Periapikal paralel).</li>
                         </ul>
                         <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0;">
-                            Silakan ketik pertanyaan Anda di bawah, atau pilih topik cepat berikut:
+                            Silakan diskusikan aspek klinis radiograf ini bersama asisten AI, atau pilih topik cepat berikut:
                         </p>
+                        {% else %}
+                        <p>
+                            Saya dirancang sebagai mitra asistif dokter gigi untuk membantu telaah radiografik panoramik, klasifikasi patologi gigi YOLOv8, dan interpretasi Grad-CAM.
+                        </p>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0;">
+                            Silakan ketik pertanyaan klinis Dokter di bawah, atau pilih topik cepat berikut:
+                        </p>
+                        {% endif %}
                     </div>
                 </div>
             </div>
 
             <!-- Quick Suggestions -->
             <div style="padding: var(--space-xs) var(--space-md); background-color: var(--bg-surface); border-top: 1px solid var(--border-subtle); display: flex; gap: var(--space-xs); overflow-x: auto;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Bagaimana cara kerja Grad-CAM dalam mendeteksi karies gigi?')">
-                    Cara Kerja Grad-CAM
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Apa perbedaan radiolusen lesi periapikal dengan karies?')">
-                    Karakteristik Lesi Periapikal
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Kapan gigi impaksi memerlukan tindakan odontektomi?')">
-                    Indikasi Odontektomi
-                </button>
+                {% if active_record and active_record.disease_class %}
+                    {% for cls in active_record.disease_class[:3] %}
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Bagaimana telaah klinis dan pertimbangan rencana perawatan untuk {{ cls }} pada kasus ini?')">
+                        Treatment Plan {{ cls }}
+                    </button>
+                    {% endfor %}
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Bagaimana evaluasi korelasi fokus panas Grad-CAM terhadap struktur anatomis radiograf ini?')">
+                        Evaluasi Grad-CAM
+                    </button>
+                {% else %}
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Bagaimana cara kerja visualisasi atensi konvolusi Grad-CAM dalam menjelaskan keputusan deteksi model?')">
+                        Interpretasi Atensi Grad-CAM
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Bagaimana prinsip evaluasi batas radiolusen dan radiopak pada interpretasi lesi panoramik?')">
+                        Evaluasi Karakteristik Lesi
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="askQuick('Apa saja pertimbangan klinis dan indikasi pemeriksaan penunjang lanjutan seperti radiograf periapikal paralel atau CBCT?')">
+                        Indikasi Pemeriksaan Lanjutan
+                    </button>
+                {% endif %}
             </div>
 
             <!-- Typing Indicator -->
@@ -77,7 +167,7 @@
                 <input type="text"
                        class="chat-input"
                        id="chatInput"
-                       placeholder="Ketik pertanyaan klinis Anda di sini..."
+                       placeholder="Ketik pertanyaan klinis seputar hasil radiografi gigi di sini..."
                        autocomplete="off"
                        aria-label="Input pesan chat">
                 <button type="button" class="btn btn-primary" id="chatSend" onclick="sendMessage()" aria-label="Kirim pertanyaan">
@@ -94,5 +184,10 @@
 {% endblock %}
 
 {% block scripts %}
+{% if active_record and active_record.chat_history %}
+<script id="savedChatData" type="application/json">
+{{ active_record.chat_history | tojson | safe }}
+</script>
+{% endif %}
 <script src="{{ url_for('static', filename='js/chatbot.js') }}"></script>
 {% endblock %}

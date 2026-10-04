@@ -49,4 +49,15 @@ def create_app() -> Flask:
     app.register_blueprint(detection_bp, url_prefix="/detect")
     app.register_blueprint(chatbot_bp, url_prefix="/chat")
 
+    # Template filters
+    @app.template_filter("markdown")
+    def render_markdown(text):
+        if not text:
+            return ""
+        try:
+            import markdown
+            return markdown.markdown(text, extensions=["extra", "nl2br"])
+        except Exception:
+            return text
+
     return app
