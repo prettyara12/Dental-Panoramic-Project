@@ -4,7 +4,7 @@
 # Memberikan penjelasan hasil deteksi penyakit gigi.
 # ============================================================
 
-from typing import Optional, Dict, List, Any
+from typing import Optional, Dict, List, Any, Union
 from pathlib import Path
 
 import sys
@@ -325,3 +325,166 @@ Detail per deteksi:
                 ),
                 "success": True,
             }
+
+    @staticmethod
+    def _check_color_saturation_heuristic(image_path: Path) -> Optional[Dict[str, Any]]:
+        """
+        Pre-filter cepat menggunakan OpenCV:
+        Citra radiograf panoramik / rontgen gigi adalah citra monokromatik (grayscale).
+        Jika citra memiliki saturasi warna alami tinggi (seperti foto manusia,
+        pakaian, objek warna-warni, foto alam), maka dipastikan bukan rontgen X-ray.
+        """
+        try:
+            import cv2
+            import numpy as np
+
+            img = cv2.imread(str(image_path))
+            if img is None:
+                return None
+
+            # Konversi ke HSV
+            hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+            s_channel = hsv[:, :, 1]  # Kanal saturasi (0-255)
+
+            # Hitung proporsi piksel dengan saturasi warna nyata (> 40)
+            colorful_pixels = int(np.sum(s_channel > 40))
+            total_pixels = s_channel.size
+            if total_pixels == 0:
+                return None
+
+            colorful_ratio = colorful_pixels / total_pixels
+            mean_saturation = float(np.mean(s_channel))
+
+            # Jika saturasi melebihi batas ambang citra radiograf
+            if colorful_ratio > 0.15 and mean_saturation > 20.0:
+                return {
+                    "is_dental_xray": False,
+                    "confidence": 0.99,
+                    "reason": "Citra terdeteksi memiliki profil warna alami fotografi (bukan citra radiograf monokromatik X-ray).",
+                }
+        except Exception as e:
+            print(f"[GeminiService] Saturation check error: {e}")
+        return None
+
+    @staticmethod
+    def _heuristic_fallback_validation(image_path: Path) -> Dict[str, Any]:
+        """
+        Fallback heuristik jika koneksi API Gemini sedang offline/gagal.
+        """
+        try:
+            import cv2
+            import numpy as np
+
+            img = cv2.imread(str(image_path))
+            if img is None:
+                return {
+                    "is_dental_xray": False,
+                    "confidence": 1.0,
+                    "reason": "Berkas citra tidak dapat dibaca atau rusak.",
+                }
+
+            hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+            s_channel = hsv[:, :, 1]
+            mean_saturation = float(np.mean(s_channel))
+
+            if mean_saturation > 25.0:
+                return {
+                    "is_dental_xray": False,
+                    "confidence": 0.85,
+                    "reason": "Citra memiliki saturasi warna fotografis yang tidak sesuai dengan karakteristik radiograf rontgen monokromatik.",
+                }
+
+            return {
+                "is_dental_xray": True,
+                "confidence": 0.70,
+                "reason": "Citra memenuhi karakteristik monokromatik radiografik dasar.",
+            }
+        except Exception:
+            return {
+                "is_dental_xray": True,
+                "confidence": 0.50,
+                "reason": "Pemeriksaan heuristik offline dilewati.",
+            }
+
+    def validate_dental_xray(self, image_path: Union[str, Path]) -> Dict[str, Any]:
+        """
+        Validasi apakah berkas yang diunggah merupakan citra radiograf/rontgen gigi
+        (panoramik OPG atau dental x-ray) menggunakan kombinasi pre-filter OpenCV
+        dan verifikasi cerdas AI Gemini Vision.
+
+        Returns:
+            Dict:
+                - is_dental_xray (bool): True jika rontgen gigi, False jika bukan
+                - confidence (float): Nilai keyakinan (0.0 - 1.0)
+                - reason (str): Penjelasan klinis dalam Bahasa Indonesia
+        """
+        path_obj = Path(image_path)
+        if not path_obj.exists():
+            return {
+                "is_dental_xray": False,
+                "confidence": 1.0,
+                "reason": "Berkas citra tidak ditemukan di server.",
+            }
+
+        # 1. Pre-filter OpenCV Cepat: Deteksi saturasi warna alami
+        heuristic_res = self._check_color_saturation_heuristic(path_obj)
+        if heuristic_res and not heuristic_res.get("is_dental_xray", True):
+            return heuristic_res
+
+        # 2. Validasi Multimodal Gemini Vision
+        if self.is_available:
+            try:
+                import json
+                import re
+                from PIL import Image
+                import google.generativeai as genai
+
+                pil_img = Image.open(str(path_obj))
+
+                validation_prompt = (
+                    "Kamu adalah sistem validator citra klinis spesialis radiologi kedokteran gigi (DentAI Radiography Validator).\n"
+                    "Tugasmu: Tentukan secara tegas apakah gambar yang diunggah ini BENAR-BENAR merupakan citra radiograf/rontgen gigi manusia "
+                    "(seperti radiograf panoramik gigi / orthopantomogram / OPG, rontgen periapikal, bitewing, atau sefalometri gigi).\n\n"
+                    "KRITERIA PENOLAKAN (is_dental_xray = false):\n"
+                    "1. Foto orang/potret/selfie/wajah manusia biasa (bukan radiograf X-ray).\n"
+                    "2. Foto objek umum, pemandangan, dokumen, majalah, kartu, hewan, kartun/ilustrasi, screenshot antarmuka.\n"
+                    "3. Citra rontgen medis non-dental (rontgen dada/thorax, tangan/kaki, USG, MRI/CT scan organ non-gigi/rahang).\n\n"
+                    "KRITERIA PENERIMAAN (is_dental_xray = true):\n"
+                    "- Citra radiograf X-ray gigi manusia yang menampilkan struktur gigi-geligi dan/atau tulang rahang (maksila/mandibula).\n\n"
+                    "Wajib keluarkan output HANYA dalam format JSON valid tanpa teks pengantar atau penutup:\n"
+                    '{"is_dental_xray": true atau false, "confidence": float, "reason": "alasan singkat dan jelas dalam Bahasa Indonesia"}'
+                )
+
+                models_to_try = [GEMINI_MODEL_NAME, "gemini-3.8-flash"]
+                last_err = None
+
+                for m_name in models_to_try:
+                    try:
+                        v_model = genai.GenerativeModel(m_name)
+                        response = v_model.generate_content([validation_prompt, pil_img])
+                        resp_text = response.text.strip()
+
+                        json_match = re.search(r'\{.*\}', resp_text, re.DOTALL)
+                        if json_match:
+                            data = json.loads(json_match.group(0))
+                            return {
+                                "is_dental_xray": bool(data.get("is_dental_xray", False)),
+                                "confidence": float(data.get("confidence", 0.95)),
+                                "reason": str(data.get("reason", "Hasil verifikasi validator radiograf.")),
+                            }
+                    except Exception as me:
+                        last_err = me
+                        err_str = str(me).lower()
+                        if "404" in err_str or "not found" in err_str or "429" in err_str or "quota" in err_str:
+                            continue
+                        else:
+                            break
+
+                if last_err:
+                    print(f"[GeminiService] Vision validation API error: {last_err}")
+            except Exception as e:
+                print(f"[GeminiService] Error during image validation: {e}")
+
+        # 3. Fallback jika Gemini API offline
+        return self._heuristic_fallback_validation(path_obj)
+

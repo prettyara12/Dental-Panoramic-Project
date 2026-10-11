@@ -156,6 +156,31 @@ def run_detection():
     filepath = UPLOAD_FOLDER / filename
     file.save(str(filepath))
 
+    # Validasi citra: Pastikan berkas benar-benar radiograf/rontgen gigi
+    gemini = _get_gemini_service()
+    val_result = gemini.validate_dental_xray(filepath)
+    if not val_result.get("is_dental_xray", True):
+        # Hapus berkas non-dental yang ditolak agar tidak mengotori storage
+        try:
+            filepath.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+        reason = val_result.get("reason", "Citra yang diunggah terdeteksi bukan radiograf gigi panoramik.")
+        error_msg = f"Sistem Menolak Citra: Berkas yang diunggah bukan citra radiograf/rontgen gigi panoramik. ({reason})"
+
+        if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify({
+                "success": False,
+                "is_dental_xray": False,
+                "error": error_msg,
+                "reason": reason,
+                "detections": [],
+            }), 400
+
+        flash(error_msg, "error")
+        return redirect(url_for("detection.upload_page"))
+
     # Pastikan model detector tersedia untuk backbone yang diminta
     service = _get_detection_service()
     try:

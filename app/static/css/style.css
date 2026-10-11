@@ -230,6 +230,84 @@ a:hover {
     padding: var(--space-xs) 0 var(--space-2xl);
 }
 
+/* ===== Flash Messages / Notifikasi Sistem ===== */
+.flash-container {
+    width: 100%;
+    max-width: 1200px;
+    margin: var(--space-md) auto 0 auto;
+    padding: 0 var(--space-lg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    z-index: 99;
+}
+
+.flash-message {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: 12px 18px;
+    border-radius: var(--radius-md);
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.5;
+    border: 1px solid transparent;
+    box-shadow: var(--shadow-sm);
+    animation: flashFadeIn 250ms ease;
+}
+
+@keyframes flashFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.flash-message.flash-error {
+    background-color: var(--status-danger-bg);
+    color: #991b1b;
+    border-color: #fca5a5;
+}
+
+.flash-message.flash-success {
+    background-color: var(--status-success-bg);
+    color: #065f46;
+    border-color: #6ee7b7;
+}
+
+.flash-message.flash-warning {
+    background-color: var(--status-warning-bg);
+    color: #92400e;
+    border-color: #fcd34d;
+}
+
+.flash-message.flash-info {
+    background-color: var(--status-info-bg);
+    color: #075985;
+    border-color: #7dd3fc;
+}
+
+.flash-close {
+    background: none;
+    border: none;
+    font-size: 1.25rem;
+    line-height: 1;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.7;
+    padding: 0 4px;
+    transition: opacity var(--transition-fast);
+}
+
+.flash-close:hover {
+    opacity: 1;
+}
+
 /* ===== Navigation Bar ===== */
 .navbar {
     background-color: var(--bg-surface);
