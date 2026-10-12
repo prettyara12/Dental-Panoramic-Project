@@ -318,16 +318,32 @@
                 </div>
 
                 <!-- Gemini AI Medical Consultation Panel -->
-                {% if record.gemini_analysis %}
-                <div class="consultation-panel">
+                <div class="consultation-panel" id="geminiConsultationPanel" data-result-id="{{ result_id }}" data-explain-url="{{ url_for('detection.api_explain', result_id=result_id) }}">
                     <div class="consultation-header">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14h-2v-4h2zm0-6h-2V8h2z"/>
                         </svg>
                         <h3>Interpretasi Klinis Gemini AI</h3>
                     </div>
-                    <div class="consultation-content">
-                        {{ record.gemini_analysis | markdown | safe }}
+                    <div class="consultation-content" id="geminiConsultationContent">
+                        {% if record.gemini_analysis and record.gemini_analysis|trim|length > 0 %}
+                            <div id="geminiTextResult">
+                                {{ record.gemini_analysis | markdown | safe }}
+                            </div>
+                        {% else %}
+                            <div id="geminiSkeletonLoader" class="clinical-skeleton-wrapper">
+                                <div class="skeleton-header-pulse">
+                                    <span class="chat-status-pulse"></span>
+                                    <span class="skeleton-status-text">Sedang menyusun telaah klinis dengan Gemini AI...</span>
+                                </div>
+                                <div class="clinical-skeleton-line" style="width: 85%;"></div>
+                                <div class="clinical-skeleton-line" style="width: 95%;"></div>
+                                <div class="clinical-skeleton-line" style="width: 70%;"></div>
+                                <div class="clinical-skeleton-line" style="width: 90%;"></div>
+                                <div class="clinical-skeleton-line" style="width: 60%;"></div>
+                            </div>
+                            <div id="geminiTextResult" style="display: none;"></div>
+                        {% endif %}
                     </div>
                     <div class="disclaimer-callout">
                         <strong>Catatan Etik Penelitian:</strong> Uraian naratif ini merupakan sintesis asistif model bahasa besar (LLM) untuk konteks edukasi dan skripsi, bukan diagnosis definitif klinisi.
@@ -449,7 +465,6 @@
                         </div>
                     </div>
                 </div>
-                {% endif %}
             </div>
         </div>
 
@@ -826,5 +841,36 @@
             console.error('Inline chat error:', err);
         });
     }
+
+    // ===== Asynchronous Gemini AI Clinical Explanation Loader =====
+    document.addEventListener('DOMContentLoaded', function() {
+        const geminiSkeleton = document.getElementById('geminiSkeletonLoader');
+        const geminiPanel = document.getElementById('geminiConsultationPanel');
+        const geminiText = document.getElementById('geminiTextResult');
+
+        if (geminiSkeleton && geminiPanel) {
+            const explainUrl = geminiPanel.dataset.explainUrl;
+            if (explainUrl) {
+                fetch(explainUrl)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data && data.success && (data.html || data.gemini_analysis)) {
+                            geminiSkeleton.style.display = 'none';
+                            geminiText.innerHTML = data.html || formatInlineMarkdown(data.gemini_analysis);
+                            geminiText.style.display = 'block';
+                            geminiText.classList.add('fade-in');
+                        } else if (data && data.error) {
+                            geminiSkeleton.innerHTML = '<p style="color: var(--text-muted); font-size: 0.88rem; padding: 12px 0;">' + data.error + '</p>';
+                        }
+                    })
+                    .catch(err => {
+                        console.warn('Async Gemini explain error:', err);
+                        if (geminiSkeleton) {
+                            geminiSkeleton.innerHTML = '<p style="color: var(--text-muted); font-size: 0.88rem; padding: 12px 0;">Interpretasi klinis belum selesai disusun. Anda dapat menggunakan Diskusi Klinis di bawah untuk bertanya langsung.</p>';
+                        }
+                    });
+            }
+        }
+    });
 </script>
 {% endblock %}

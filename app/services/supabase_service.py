@@ -274,6 +274,21 @@ class SupabaseService:
                 return False
         return False
 
+    def update_gemini_analysis(self, result_id: str, gemini_analysis: str, user_id: Optional[str] = None) -> bool:
+        """Simpan atau perbarui teks analisis interpretasi klinis Gemini AI."""
+        if self.is_connected:
+            try:
+                payload = {"gemini_analysis": gemini_analysis}
+                query = self.client.table("history").update(payload).eq("result_id", result_id)
+                if user_id:
+                    query = query.eq("user_id", user_id)
+                query.execute()
+                return True
+            except Exception as e:
+                print(f"[SupabaseService] Update gemini analysis error: {e}")
+                return False
+        return False
+
     def delete_detection(self, result_id: str, user_id: str) -> bool:
         """Hapus record deteksi."""
         if self.is_connected:

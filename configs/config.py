@@ -100,7 +100,7 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 
 # ----- Gemini AI -----
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-3.8-flash")
+GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-3.5-flash-lite")
 GEMINI_MODEL = GEMINI_MODEL_NAME  # Alias untuk backward compatibility
 
 # ----- Grad-CAM -----

@@ -201,12 +201,8 @@ def run_detection():
 
     # Simpan ke database
     if result["success"]:
-        # Sertakan nama user dari session untuk sapaan klinis Gemini AI
-        result["user_name"] = session.get("user_name", "")
-        # Get Gemini Explanation
-        gemini = _get_gemini_service()
-        explanation = gemini.explain_detection(result)
-        gemini_text = explanation.get("response", "") if explanation.get("success") else ""
+        user_name = session.get("user_name", "")
+        result["user_name"] = user_name
 
         # Ekstrak bounding box dan confidence scores secara aman
         boxes = []
@@ -232,8 +228,35 @@ def run_detection():
             "disease_class": json.dumps(result["classes_found"]),
             "bounding_box": json.dumps(boxes),
             "confidence_score": max_score,
-            "gemini_analysis": gemini_text
+            "gemini_analysis": "",
         })
+
+        # Prefetch Gemini AI di background thread agar siap secepat mungkin tanpa memblokir redirect
+        gemini_ctx = {
+            "success": True,
+            "result_id": result["result_id"],
+            "user_name": user_name,
+            "disease_class": result["classes_found"],
+            "classes_found": result["classes_found"],
+            "num_detections": len(boxes),
+            "confidence_score": max_score,
+            "detections": result.get("detections", []),
+        }
+        import threading
+        def _bg_prefetch(rid, ctx, uid):
+            try:
+                g_svc = _get_gemini_service()
+                exp = g_svc.explain_detection(ctx)
+                if exp.get("success"):
+                    _get_supabase_service().update_gemini_analysis(rid, exp.get("response", ""), user_id=uid)
+            except Exception as bg_err:
+                print(f"[AsyncGeminiPrefetch] Error: {bg_err}")
+
+        threading.Thread(
+            target=_bg_prefetch,
+            args=(result["result_id"], gemini_ctx, session.get("user_id")),
+            daemon=True,
+        ).start()
 
     # Response
     if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
@@ -246,6 +269,61 @@ def run_detection():
         else:
             flash(f"Deteksi gagal: {result.get('error', 'Unknown error')}", "error")
             return redirect(url_for("detection.upload_page"))
+
+
+@detection_bp.route("/api/explain/<result_id>", methods=["GET", "POST"])
+@login_required
+def api_explain(result_id: str):
+    """
+    Endpoint asinkron untuk mengambil atau menyintesis interpretasi klinis Gemini AI.
+    Dipanggil via AJAX oleh halaman hasil tanpa memblokir pemuatan awal citra panoramik.
+    """
+    db = _get_supabase_service()
+    record = db.get_detection_by_id(result_id, user_id=session.get("user_id"))
+    if not record:
+        return jsonify({"success": False, "error": "Rekam pemeriksaan tidak ditemukan."}), 404
+
+    existing = record.get("gemini_analysis")
+    if existing and existing.strip():
+        import markdown
+        html = markdown.markdown(existing, extensions=["extra", "nl2br"])
+        return jsonify({
+            "success": True,
+            "gemini_analysis": existing,
+            "html": html,
+            "cached": True,
+        })
+
+    # Jika belum ada di database, minta penjelasan ke Gemini AI
+    gemini = _get_gemini_service()
+    context = {
+        "success": True,
+        "result_id": result_id,
+        "user_name": session.get("user_name", ""),
+        "disease_class": record.get("disease_class", []),
+        "classes_found": record.get("disease_class", []),
+        "num_detections": len(record.get("bounding_box", [])) if isinstance(record.get("bounding_box"), list) else 0,
+        "confidence_score": record.get("confidence_score", 0.0),
+    }
+
+    explanation = gemini.explain_detection(context)
+    if explanation.get("success"):
+        text = explanation.get("response", "")
+        db.update_gemini_analysis(result_id, text, user_id=session.get("user_id"))
+        import markdown
+        html = markdown.markdown(text, extensions=["extra", "nl2br"])
+        return jsonify({
+            "success": True,
+            "gemini_analysis": text,
+            "html": html,
+            "cached": False,
+        })
+    else:
+        err_msg = explanation.get("response") or explanation.get("error") or "Layanan Gemini AI sedang tidak tersedia."
+        return jsonify({
+            "success": False,
+            "error": err_msg,
+        }), 500
 
 
 @detection_bp.route("/result/<result_id>")

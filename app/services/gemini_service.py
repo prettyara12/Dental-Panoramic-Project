@@ -126,19 +126,29 @@ class GeminiService:
         # Bangun chat history
         chat_history = self._build_history(history)
 
-        models_to_try = [GEMINI_MODEL_NAME]
-        for fb in ["gemini-3.7-flash", "gemini-3.5-flash"]:
-            if fb not in models_to_try:
-                models_to_try.append(fb)
+        models_to_try = [
+            GEMINI_MODEL_NAME,
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-3.7-flash",
+            "gemini-3.5-flash",
+        ]
+        models_to_try = list(dict.fromkeys(models_to_try))
 
         last_error = None
         import google.generativeai as genai
+
+        fast_config = genai.GenerationConfig(
+            max_output_tokens=750,
+            temperature=0.3,
+        )
 
         for m_name in models_to_try:
             try:
                 current_model = genai.GenerativeModel(
                     m_name,
                     system_instruction=DENTAL_SYSTEM_PROMPT,
+                    generation_config=fast_config,
                 )
                 chat = current_model.start_chat(history=chat_history)
                 response = chat.send_message(full_prompt)
@@ -172,7 +182,7 @@ class GeminiService:
         Returns:
             Dictionary dengan penjelasan AI.
         """
-        if not detection_result.get("success"):
+        if "success" in detection_result and not detection_result.get("success"):
             return {
                 "response": "Tidak ada hasil deteksi untuk dijelaskan.",
                 "success": False,

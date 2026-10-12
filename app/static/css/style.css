@@ -2596,3 +2596,56 @@ a:hover {
     margin: 0;
     line-height: 1.55;
 }
+
+/* ===== Clinical Skeleton Shimmer Loader ===== */
+.clinical-skeleton-wrapper {
+    padding: var(--space-md) var(--space-xs);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.skeleton-header-pulse {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.skeleton-status-text {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #15803d;
+}
+
+.clinical-skeleton-line {
+    height: 14px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #f0fdf4 25%, #dcfce7 50%, #f0fdf4 75%);
+    background-size: 200% 100%;
+    animation: clinicalShimmer 1.8s infinite ease-in-out;
+}
+
+@keyframes clinicalShimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.fade-in {
+    animation: fadeInContent 0.4s ease-in-out forwards;
+}
+
+@keyframes fadeInContent {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
