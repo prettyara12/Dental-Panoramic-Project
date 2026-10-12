@@ -126,13 +126,106 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!extraCards.length) return;
         var isHidden = window.getComputedStyle(extraCards[0]).display === 'none';
         extraCards.forEach(function(card) {
-            card.style.display = isHidden ? 'block' : 'none';
+            card.style.display = isHidden ? 'flex' : 'none';
         });
         if (btnText) {
             var total = btnText.getAttribute('data-total') || '';
             btnText.textContent = isHidden ? 'Tampilkan Lebih Sedikit' : ('Lihat Semua ' + (total ? total + ' ' : '') + 'Kelas');
         }
     };
+
+    // ===== Class Radiograph Detail Modal =====
+    window.openClassDetailModal = function(data) {
+        var modal = document.getElementById('classDetailModal');
+        if (!modal) return;
+
+        // Jika dipanggil dengan objek data atau elemen
+        if (typeof data === 'string') {
+            try {
+                data = JSON.parse(data);
+            } catch (e) {
+                console.error("Invalid class data:", e);
+                return;
+            }
+        }
+
+        var badge = document.getElementById('modalClassBadge');
+        var cat = document.getElementById('modalClassCategory');
+        var title = document.getElementById('modalClassTitle');
+        var img = document.getElementById('modalClassImage');
+        var imgLink = document.getElementById('modalClassImageLink');
+        var desc = document.getElementById('modalClassDescription');
+
+        if (badge) badge.textContent = data.order_label || 'Kelas';
+        if (cat) cat.textContent = data.category || 'Kondisi Klinis';
+        if (title) title.textContent = data.display_name || data.name || 'Detail Radiograf';
+        if (desc) desc.textContent = data.description || '';
+        
+        var fullImageUrl = data.image_url || '';
+        if (img) {
+            img.src = fullImageUrl;
+            img.alt = 'Radiograf ' + (data.display_name || data.name);
+        }
+        if (imgLink) {
+            imgLink.href = fullImageUrl;
+        }
+
+        modal.classList.add('visible');
+        document.body.style.overflow = 'hidden';
+    };
+
+    window.closeClassDetailModal = function() {
+        var modal = document.getElementById('classDetailModal');
+        if (!modal) return;
+        modal.classList.remove('visible');
+        document.body.style.overflow = '';
+    };
+
+    // Event delegation untuk klik kartu kelas di homepage
+    var classesGrid = document.getElementById('classesGrid');
+    if (classesGrid) {
+        classesGrid.addEventListener('click', function(e) {
+            var card = e.target.closest('.class-card-item');
+            if (!card) return;
+            openClassDetailModal({
+                order_label: card.dataset.order,
+                name: card.dataset.name,
+                display_name: card.dataset.displayName,
+                category: card.dataset.category,
+                description: card.dataset.description,
+                image_url: card.dataset.imageUrl
+            });
+        });
+
+        classesGrid.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                var card = e.target.closest('.class-card-item');
+                if (card) {
+                    e.preventDefault();
+                    card.click();
+                }
+            }
+        });
+    }
+
+    // ESC dan Backdrop click handler untuk modal detail kelas
+    var classModal = document.getElementById('classDetailModal');
+    if (classModal) {
+        classModal.addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeClassDetailModal();
+            }
+        });
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            var modal = document.getElementById('classDetailModal');
+            if (modal && modal.classList.contains('visible')) {
+                closeClassDetailModal();
+            }
+        }
+    });
 
     // ===== Toggle Target Classes List on Detect Page (F-10) =====
     window.toggleTargetClassesList = function() {

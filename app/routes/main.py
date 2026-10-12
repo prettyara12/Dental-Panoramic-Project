@@ -4,7 +4,7 @@
 # ============================================================
 
 from flask import Blueprint, render_template
-from app.services.detection_service import get_available_classes
+from app.services.class_catalog import get_full_catalog
 
 main_bp = Blueprint("main", __name__)
 
@@ -12,11 +12,12 @@ main_bp = Blueprint("main", __name__)
 @main_bp.route("/")
 def index():
     """Halaman utama."""
-    classes = get_available_classes()
+    catalog = get_full_catalog()
     return render_template(
         "index.html",
-        all_classes=classes,
-        total_classes=len(classes),
+        catalog=catalog,
+        all_classes=[item["name"] for item in catalog],
+        total_classes=len(catalog),
     )
 
 

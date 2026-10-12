@@ -39,21 +39,61 @@
             </p>
         </div>
 
-        <div id="classesGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-md);">
-            {% for kelas in all_classes %}
-            <div class="card class-card-item{% if loop.index > 8 %} class-card-extra{% endif %}">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);">
-                    <span class="badge badge-clinical" style="font-size: 0.72rem; padding: 2px 8px;">Kelas {{ "%02d"|format(loop.index) }}</span>
-                    <span class="text-mono" style="font-size: 0.75rem; color: var(--text-muted);">YOLOv8</span>
+        <div id="classesGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-lg);">
+            {% for item in catalog %}
+            <div class="card class-card-item{% if loop.index > 3 %} class-card-extra{% endif %}"
+                 data-order="{{ item.order_label }}"
+                 data-name="{{ item.name }}"
+                 data-display-name="{{ item.display_name }}"
+                 data-category="{{ item.category }}"
+                 data-description="{{ item.description }}"
+                 data-image-url="{{ url_for('static', filename='images/classes/' + item.image_file) }}"
+                 role="button"
+                 tabindex="0"
+                 aria-label="Lihat radiograf dan detail klinis {{ item.display_name }}">
+                
+                <div class="class-card-thumb-container">
+                    <img src="{{ url_for('static', filename='images/classes/thumbnails/' + item.thumb_file) }}"
+                         alt="Pratinjau radiograf {{ item.display_name }}"
+                         loading="lazy"
+                         class="class-card-thumb-img">
+                    <div class="class-card-thumb-overlay">
+                        <span class="badge-clinical-dark">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            Detail Radiograf
+                        </span>
+                    </div>
                 </div>
-                <h4 style="margin: 0; color: var(--text-primary); font-size: 0.95rem; font-weight: 600;">
-                    {{ kelas }}
-                </h4>
+
+                <div class="class-card-body">
+                    <div class="class-card-meta">
+                        <span class="badge badge-clinical" style="font-size: 0.72rem; padding: 2px 8px;">{{ item.order_label }}</span>
+                        <span class="text-mono" style="font-size: 0.72rem; color: var(--text-muted);">{{ item.category }}</span>
+                    </div>
+                    <h4 class="class-card-title">
+                        {{ item.display_name }}
+                    </h4>
+                    <p class="class-card-desc">
+                        {{ item.description }}
+                    </p>
+                    <div class="class-card-footer">
+                        <span class="class-card-action">
+                            <span>Lihat Radiograf & Karakteristik</span>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                                <polyline points="12 5 19 12 12 19"></polyline>
+                            </svg>
+                        </span>
+                    </div>
+                </div>
             </div>
             {% endfor %}
         </div>
 
-        {% if total_classes > 8 %}
+        {% if total_classes > 3 %}
         <div style="text-align: center; margin-top: var(--space-xl);">
             <button type="button"
                     id="btnToggleAllClasses"
@@ -71,6 +111,85 @@
         {% endif %}
     </div>
 </section>
+
+<!-- Clinical Radiograph Detail Modal -->
+<div class="modal-overlay" id="classDetailModal" role="dialog" aria-modal="true" aria-labelledby="modalClassTitle">
+    <div class="modal-content class-lightbox-content">
+        <div class="class-lightbox-header">
+            <div>
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                    <span class="badge badge-clinical" id="modalClassBadge">Kelas 01</span>
+                    <span class="badge badge-secondary" id="modalClassCategory" style="font-size: 0.74rem;">Kategori</span>
+                </div>
+                <h3 id="modalClassTitle" style="margin: 0; font-size: 1.25rem; color: var(--brand-primary); font-weight: 700;">
+                    Nama Kondisi
+                </h3>
+            </div>
+            <button type="button"
+                    class="btn-icon"
+                    onclick="closeClassDetailModal()"
+                    aria-label="Tutup jendela rontgen"
+                    style="background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-size: 1.4rem; cursor: pointer; color: var(--text-secondary); width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; transition: all var(--transition-fast);">
+                &times;
+            </button>
+        </div>
+
+        <div class="class-lightbox-viewport">
+            <img id="modalClassImage" src="" alt="Pratinjau Citra Panoramik X-Ray" class="class-lightbox-img">
+            <div class="class-lightbox-caption">
+                <span class="text-mono" style="font-size: 0.75rem; color: #94a3b8; display: inline-flex; align-items: center; gap: 6px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    Citra Radiograf Panoramik Referensi Dataset (Resolusi Penuh)
+                </span>
+                <a id="modalClassImageLink" href="#" target="_blank" class="class-lightbox-fullscreen-btn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <polyline points="9 21 3 21 3 15"></polyline>
+                        <line x1="21" y1="3" x2="14" y2="10"></line>
+                        <line x1="3" y1="21" x2="10" y2="14"></line>
+                    </svg>
+                    Buka Berkas Penuh
+                </a>
+            </div>
+        </div>
+
+        <div class="class-lightbox-info">
+            <h4 style="margin: 0 0 8px 0; font-size: 0.92rem; color: var(--brand-primary); display: flex; align-items: center; gap: 6px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+                Karakteristik & Deskripsi Klinis Radiografis:
+            </h4>
+            <p id="modalClassDescription" style="margin: 0; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.6;">
+                Deskripsi patologi...
+            </p>
+        </div>
+
+        <div class="class-lightbox-footer">
+            <div style="font-size: 0.82rem; color: var(--text-muted);">
+                Arsitektur Pengenal: <strong style="color: var(--text-primary);">YOLOv8 + ResNet-50</strong>
+            </div>
+            <div style="display: flex; gap: var(--space-xs);">
+                <button type="button" class="btn btn-secondary" onclick="closeClassDetailModal()">Tutup</button>
+                <a href="{{ url_for('detection.upload_page') }}" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 6px;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    Uji Deteksi Citra
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Methodological Pipeline Section -->
 <section class="section" style="background-color: var(--bg-surface); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
