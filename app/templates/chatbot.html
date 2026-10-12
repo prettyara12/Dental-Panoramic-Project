@@ -5,23 +5,34 @@
 <section class="section" style="padding-top: var(--space-md);">
     <div class="container chat-layout-container" id="chatLayoutContainer">
         <div style="text-align: center; margin-bottom: var(--space-lg);" id="chatHeaderHero">
-            <span class="badge badge-clinical" style="margin-bottom: 4px;">Asisten Riset</span>
-            <h1>Konsultasi Cerdas Patologi Gigi</h1>
+            <h1>Konsultasi Klinis Radiografi Gigi</h1>
             <p style="color: var(--text-secondary); max-width: 620px; margin: 0 auto; font-size: 0.92rem;">
                 Tanyakan interpretasi klinis mengenai hasil deteksi radiograf panoramik, klasifikasi kondisi gigi YOLOv8, dan interpretasi atensi Grad-CAM.
             </p>
         </div>
 
         <!-- Chat Container -->
-        <div class="chat-container" id="chatContainer" data-result-id="{{ result_id or '' }}">
+        <div class="chat-container" id="chatContainer" data-result-id="{{ result_id or '' }}" data-session-id="{{ session_id or '' }}">
             <!-- Header bar -->
             <div class="chat-header">
                 <div style="display: flex; align-items: center; gap: var(--space-xs);">
                     <div style="width: 10px; height: 10px; border-radius: 50%; background-color: var(--status-success);" title="Layanan aktif"></div>
-                    <span class="chat-header-title">DentAI Assistant (Gemini AI)</span>
+                    <span class="chat-header-title">DentAI Assistant (Clinical Copilot)</span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <span class="badge badge-clinical">Mode Interaktif</span>
+                    <button type="button"
+                            class="chat-header-btn"
+                            id="btnToggleHistory"
+                            onclick="toggleChatHistoryDrawer()"
+                            title="Riwayat Percakapan (Pemeriksaan & Konsultasi)"
+                            aria-label="Buka riwayat percakapan">
+                        <!-- History / Clock Rotate Left Icon -->
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                            <path d="M3 3v5h5"/>
+                            <path d="M12 7v5l4 2"/>
+                        </svg>
+                    </button>
                     <button type="button"
                             class="chat-header-btn"
                             id="btnToggleExpand"
@@ -46,9 +57,8 @@
                 </div>
             </div>
 
-            {% if active_record %}
             <!-- Active Examination Banner -->
-            <div class="active-context-banner">
+            <div class="active-context-banner" id="activeContextBanner" style="{% if not active_record %}display: none;{% endif %}">
                 <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <div class="active-context-icon">
@@ -58,11 +68,11 @@
                             </svg>
                         </div>
                         <div>
-                            <div style="font-weight: 700; color: #166534; font-size: 0.88rem;">
-                                Konteks Rekam Pemeriksaan Radiografik: #{{ result_id }}
+                            <div style="font-weight: 700; color: #166534; font-size: 0.88rem;" id="bannerTitle">
+                                Konteks Rekam Pemeriksaan Radiografik: #{{ result_id or '' }}
                             </div>
-                            <div style="font-size: 0.8rem; color: #15803d;">
-                                Temuan Terdeteksi: <strong>{{ active_record.disease_class|join(', ') if active_record.disease_class else 'Tidak terdeteksi kelainan (Normal)' }}</strong>
+                            <div style="font-size: 0.8rem; color: #15803d;" id="bannerFindings">
+                                Temuan Terdeteksi: <strong>{{ active_record.disease_class|join(', ') if active_record and active_record.disease_class else 'Tidak terdeteksi kelainan (Normal)' }}</strong>
                             </div>
                         </div>
                     </div>
@@ -79,13 +89,12 @@
                             </svg>
                             <span>Reset Percakapan</span>
                         </button>
-                        <a href="{{ url_for('detection.result_page', result_id=result_id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.78rem; padding: 4px 10px;">
+                        <a href="{{ url_for('detection.result_page', result_id=result_id) if result_id else 'javascript:void(0)' }}" id="btnViewReport" class="btn btn-secondary btn-sm" style="font-size: 0.78rem; padding: 4px 10px;{% if not result_id %} display: none;{% endif %}">
                             Lihat Laporan Deteksi
                         </a>
                     </div>
                 </div>
             </div>
-            {% endif %}
 
             <!-- Chat Messages -->
             <div class="chat-messages" id="chatMessages" role="log" aria-live="polite">
@@ -180,6 +189,80 @@
             </div>
         </div>
     </div>
+
+    <!-- Chat History Sliding Drawer & Backdrop -->
+    <div class="chat-drawer-backdrop" id="chatHistoryBackdrop" onclick="closeChatHistoryDrawer()" aria-hidden="true"></div>
+
+    <aside class="chat-drawer" id="chatHistoryDrawer" role="dialog" aria-labelledby="chatDrawerTitle" aria-hidden="true">
+        <div class="chat-drawer-header">
+            <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                <div class="chat-drawer-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                        <path d="M12 7v5l4 2"/>
+                    </svg>
+                </div>
+                <div style="min-width: 0;">
+                    <h3 class="chat-drawer-title" id="chatDrawerTitle">Riwayat Percakapan</h3>
+                </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <button type="button"
+                        class="btn-new-chat-drawer"
+                        id="btnNewChatTop"
+                        onclick="startNewChat()"
+                        title="Mulai sesi obrolan baru"
+                        aria-label="Mulai obrolan baru">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>Obrolan Baru</span>
+                </button>
+                <button type="button"
+                        class="chat-drawer-close"
+                        onclick="closeChatHistoryDrawer()"
+                        aria-label="Tutup panel riwayat">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Filter Tabs -->
+        <div class="chat-drawer-tabs" role="tablist">
+            <button type="button" class="chat-drawer-tab active" data-filter="all" onclick="filterDrawerSessions('all')">
+                Semua
+            </button>
+            <button type="button" class="chat-drawer-tab" data-filter="examination" onclick="filterDrawerSessions('examination')">
+                Pemeriksaan
+            </button>
+            <button type="button" class="chat-drawer-tab" data-filter="general" onclick="filterDrawerSessions('general')">
+                Konsultasi Umum
+            </button>
+        </div>
+
+        <!-- Session List Container -->
+        <div class="chat-drawer-body" id="chatDrawerBody">
+            <div class="chat-drawer-loading" id="chatDrawerLoading">
+                <div class="spinner" style="width: 20px; height: 20px; margin: 0 auto 8px; border: 2px solid var(--border-subtle); border-top-color: var(--brand-primary); border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0;">Memuat riwayat percakapan...</p>
+            </div>
+            <div class="chat-drawer-list" id="chatDrawerList" style="display: none;"></div>
+            <div class="chat-drawer-empty" id="chatDrawerEmpty" style="display: none;">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted); margin-bottom: 8px;">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 4px; font-weight: 600;">Belum ada riwayat</p>
+                <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">Percakapan baru akan otomatis tersimpan di sini.</p>
+            </div>
+        </div>
+    </aside>
 </section>
 {% endblock %}
 
@@ -187,6 +270,10 @@
 {% if active_record and active_record.chat_history %}
 <script id="savedChatData" type="application/json">
 {{ active_record.chat_history | tojson | safe }}
+</script>
+{% elif active_session and active_session.chat_history %}
+<script id="savedChatData" type="application/json">
+{{ active_session.chat_history | tojson | safe }}
 </script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/chatbot.js') }}"></script>

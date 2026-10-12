@@ -1,6 +1,6 @@
 /* ============================================================
    DentAI: Chatbot JavaScript
-   Handles chat messaging, history, and AI interaction
+   Handles chat messaging, history drawer, and AI interaction
    ============================================================ */
 
 // Chat state
@@ -9,6 +9,9 @@ const chatState = {
     isLoading: false,
     detectionContext: null,
     resultId: null,
+    sessionId: null,
+    activeFilter: 'all',
+    sessions: [],
 };
 
 // DOM elements
@@ -39,6 +42,7 @@ function sendMessage() {
         body: JSON.stringify({
             message: message,
             result_id: chatState.resultId || null,
+            session_id: chatState.sessionId || null,
             detection_context: chatState.detectionContext,
             history: chatState.history.slice(-10), // Last 10 messages
         }),
@@ -49,6 +53,12 @@ function sendMessage() {
 
         const response = data.response || 'Maaf, tidak ada respons.';
         addMessage('ai', response);
+
+        // Update active sessionId jika baru dibuat otomatis
+        if (data.session_id && !chatState.sessionId && !chatState.resultId) {
+            chatState.sessionId = data.session_id;
+            window.history.pushState(null, '', '/chat/?session_id=' + encodeURIComponent(data.session_id));
+        }
 
         // Save AI response to history
         if (data.saved_history && Array.isArray(data.saved_history)) {
@@ -79,11 +89,23 @@ function initSavedChat(savedHistory) {
     scrollToBottom();
 }
 
-// ===== Reset Chat for Active Record =====
-function resetChat() {
-    if (!chatState.resultId) return;
+// ===== Clear Dynamically Added Messages =====
+function clearChatMessages() {
+    chatState.history = [];
+    if (!chatMessages) return;
+    const allMessages = chatMessages.querySelectorAll('.chat-message');
+    for (let i = 1; i < allMessages.length; i++) {
+        allMessages[i].remove();
+    }
+    scrollToBottom();
+}
 
-    if (!confirm('Apakah Dokter yakin ingin mereset seluruh riwayat konsultasi untuk rekam ini? Percakapan baru akan dimulai dari awal.')) {
+// ===== Reset Chat for Active Record or Session =====
+function resetChat() {
+    const activeTarget = chatState.resultId || chatState.sessionId;
+    if (!activeTarget) return;
+
+    if (!confirm('Apakah Dokter yakin ingin mereset seluruh riwayat konsultasi untuk sesi ini? Percakapan baru akan dimulai dari awal.')) {
         return;
     }
 
@@ -93,19 +115,16 @@ function resetChat() {
     fetch('/chat/reset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ result_id: chatState.resultId }),
+        body: JSON.stringify({
+            result_id: chatState.resultId || null,
+            session_id: chatState.sessionId || null,
+        }),
     })
     .then(function(res) { return res.json(); })
     .then(function(data) {
         if (resetBtn) resetBtn.disabled = false;
         if (data.success) {
-            chatState.history = [];
-            // Remove all dynamically added messages, leaving only the initial welcome message
-            const allMessages = chatMessages.querySelectorAll('.chat-message');
-            for (let i = 1; i < allMessages.length; i++) {
-                allMessages[i].remove();
-            }
-            scrollToBottom();
+            clearChatMessages();
         } else {
             alert('Gagal mereset percakapan: ' + (data.message || 'Terjadi kesalahan'));
         }
@@ -163,7 +182,9 @@ function formatMessage(text) {
 
     // Bullet lists: lines starting with - or • or *
     text = text.replace(/^[\-•\*]\s+(.+)$/gm, '<li>$1</li>');
-    text = text.replace(/(<li>.*<\/li>\n?)+/g, '<ul style="padding-left: 28px; margin: 8px 0 10px 0;">$&</ul>');    // Numbered lists: lines starting with 1. 2. etc
+    text = text.replace(/(<li>.*<\/li>\n?)+/g, '<ul style="padding-left: 28px; margin: 8px 0 10px 0;">$&</ul>');
+
+    // Numbered lists: lines starting with 1. 2. etc
     text = text.replace(/^(\d+)\.\s+(.+)$/gm, function(match, num, content) {
         return '<li value="' + num + '">' + content + '</li>';
     });
@@ -173,7 +194,7 @@ function formatMessage(text) {
         return '<ol start="' + startVal + '" style="padding-left: 28px; margin: 8px 0 10px 0;">' + match + '</ol>';
     });
 
-    // Line breaks → paragraphs
+    // Line breaks -> paragraphs
     var paragraphs = text.split('\n\n');
     text = paragraphs.map(function(p) {
         p = p.trim();
@@ -209,16 +230,266 @@ function toggleChatExpand() {
     scrollToBottom();
 }
 
+// ===== Drawer: Toggle / Open / Close =====
+function toggleChatHistoryDrawer() {
+    const drawer = document.getElementById('chatHistoryDrawer');
+    const backdrop = document.getElementById('chatHistoryBackdrop');
+    if (!drawer || !backdrop) return;
+
+    const isOpen = drawer.classList.contains('open');
+    if (isOpen) {
+        closeChatHistoryDrawer();
+    } else {
+        drawer.classList.add('open');
+        backdrop.classList.add('active');
+        drawer.setAttribute('aria-hidden', 'false');
+        loadChatHistorySessions();
+    }
+}
+
+function closeChatHistoryDrawer() {
+    const drawer = document.getElementById('chatHistoryDrawer');
+    const backdrop = document.getElementById('chatHistoryBackdrop');
+    if (drawer) {
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+    }
+    if (backdrop) {
+        backdrop.classList.remove('active');
+    }
+}
+
+// ===== Drawer: Filter Sessions =====
+function filterDrawerSessions(filter) {
+    chatState.activeFilter = filter;
+    document.querySelectorAll('.chat-drawer-tab').forEach(function(tab) {
+        if (tab.dataset.filter === filter) {
+            tab.classList.add('active');
+        } else {
+            tab.classList.remove('active');
+        }
+    });
+    renderDrawerSessionsList();
+}
+
+// ===== Drawer: Load Sessions from Backend =====
+function loadChatHistorySessions() {
+    const loadingEl = document.getElementById('chatDrawerLoading');
+    const listEl = document.getElementById('chatDrawerList');
+    const emptyEl = document.getElementById('chatDrawerEmpty');
+
+    if (loadingEl) loadingEl.style.display = 'block';
+    if (listEl) listEl.style.display = 'none';
+    if (emptyEl) emptyEl.style.display = 'none';
+
+    fetch('/chat/sessions')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (loadingEl) loadingEl.style.display = 'none';
+            if (data.success && Array.isArray(data.sessions)) {
+                chatState.sessions = data.sessions;
+                renderDrawerSessionsList();
+            } else {
+                if (emptyEl) emptyEl.style.display = 'block';
+            }
+        })
+        .catch(function(err) {
+            if (loadingEl) loadingEl.style.display = 'none';
+            if (emptyEl) emptyEl.style.display = 'block';
+            console.error('Failed to load chat sessions:', err);
+        });
+}
+
+// ===== Drawer: Render Session Cards =====
+function renderDrawerSessionsList() {
+    const listEl = document.getElementById('chatDrawerList');
+    const emptyEl = document.getElementById('chatDrawerEmpty');
+    if (!listEl || !emptyEl) return;
+
+    listEl.innerHTML = '';
+    const filtered = chatState.sessions.filter(function(s) {
+        if (chatState.activeFilter === 'examination') return s.type === 'examination';
+        if (chatState.activeFilter === 'general') return s.type === 'general';
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        listEl.style.display = 'none';
+        emptyEl.style.display = 'block';
+        return;
+    }
+
+    emptyEl.style.display = 'none';
+    listEl.style.display = 'flex';
+
+    const activeCurrentId = chatState.resultId || chatState.sessionId;
+
+    filtered.forEach(function(item) {
+        const card = document.createElement('div');
+        const isCurrentActive = (item.session_id === activeCurrentId);
+        card.className = 'chat-session-card' + (isCurrentActive ? ' active' : '');
+        card.onclick = function() {
+            selectChatSession(item.type, item.session_id);
+        };
+
+        // Date formatter
+        let dateStr = '';
+        if (item.created_at) {
+            try {
+                const d = new Date(item.created_at);
+                dateStr = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) + ', ' +
+                          d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            } catch (e) {
+                dateStr = item.created_at;
+            }
+        }
+
+        const badgeClass = item.type === 'examination' ? 'exam' : 'general';
+        const badgeLabel = item.type === 'examination' ? ('Pemeriksaan #' + item.id) : 'Konsultasi';
+
+        card.innerHTML = `
+            <div class="chat-session-card-header">
+                <span class="chat-session-badge ${badgeClass}">${badgeLabel}</span>
+                <span class="chat-session-date">${dateStr}</span>
+            </div>
+            <h4 class="chat-session-title">${item.title || 'Sesi Percakapan'}</h4>
+            <p class="chat-session-preview">${item.last_message || item.subtitle || 'Belum ada pesan tersimpan.'}</p>
+            <div class="chat-session-card-footer">
+                <span>${item.message_count ? item.message_count + ' pesan tersimpan' : 'Sesi aktif'}</span>
+                <button type="button"
+                        class="chat-session-del-btn"
+                        title="Hapus sesi"
+                        onclick="event.stopPropagation(); deleteChatSession('${item.type}', '${item.session_id}')"
+                        aria-label="Hapus sesi">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                </button>
+            </div>
+        `;
+        listEl.appendChild(card);
+    });
+}
+
+// ===== Select Session Seamlessly (Without Page Reload) =====
+function selectChatSession(type, sessionId) {
+    closeChatHistoryDrawer();
+    setLoading(true);
+
+    fetch('/chat/session/' + encodeURIComponent(sessionId))
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            setLoading(false);
+            if (!data.success || !data.session) {
+                alert('Gagal memuat sesi percakapan.');
+                return;
+            }
+
+            const session = data.session;
+            clearChatMessages();
+
+            if (session.type === 'examination') {
+                chatState.resultId = session.id;
+                chatState.sessionId = null;
+                chatState.detectionContext = session.detection_context || null;
+
+                // Tampilkan dan sesuaikan banner pemeriksaan
+                const banner = document.getElementById('activeContextBanner');
+                const bannerTitle = document.getElementById('bannerTitle');
+                const bannerFindings = document.getElementById('bannerFindings');
+                const btnReport = document.getElementById('btnViewReport');
+
+                if (banner) banner.style.display = 'block';
+                if (bannerTitle) bannerTitle.textContent = 'Konteks Rekam Pemeriksaan Radiografik: #' + session.id;
+                if (bannerFindings) {
+                    const findingsStr = session.disease_class && session.disease_class.length ? session.disease_class.join(', ') : 'Tidak terdeteksi kelainan (Normal)';
+                    bannerFindings.innerHTML = 'Temuan Terdeteksi: <strong>' + findingsStr + '</strong>';
+                }
+                if (btnReport) btnReport.href = '/detect/result/' + session.id;
+
+                window.history.pushState(null, '', '/chat/?result_id=' + encodeURIComponent(session.id));
+            } else {
+                chatState.resultId = null;
+                chatState.sessionId = session.id;
+                chatState.detectionContext = null;
+
+                // Sembunyikan banner pemeriksaan
+                const banner = document.getElementById('activeContextBanner');
+                if (banner) banner.style.display = 'none';
+
+                window.history.pushState(null, '', '/chat/?session_id=' + encodeURIComponent(session.id));
+            }
+
+            // Render histori pesan yang tersimpan
+            initSavedChat(session.chat_history || []);
+        })
+        .catch(function(err) {
+            setLoading(false);
+            console.error('Error loading session detail:', err);
+            alert('Terjadi kesalahan koneksi saat memuat sesi.');
+        });
+}
+
+// ===== Start Fresh New Chat Session =====
+function startNewChat() {
+    closeChatHistoryDrawer();
+    chatState.resultId = null;
+    chatState.sessionId = null;
+    chatState.detectionContext = null;
+
+    const banner = document.getElementById('activeContextBanner');
+    if (banner) banner.style.display = 'none';
+
+    clearChatMessages();
+    window.history.pushState(null, '', '/chat/');
+    if (chatInput) {
+        chatInput.value = '';
+        chatInput.focus();
+    }
+}
+
+// ===== Delete / Reset Chat Session =====
+function deleteChatSession(type, sessionId) {
+    const confirmMsg = type === 'examination'
+        ? 'Apakah Dokter yakin ingin mereset riwayat percakapan untuk pemeriksaan ini?'
+        : 'Apakah Dokter yakin ingin menghapus sesi konsultasi umum ini?';
+    if (!confirm(confirmMsg)) return;
+
+    fetch('/chat/session/' + encodeURIComponent(sessionId), {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+        if (data.success) {
+            if (chatState.resultId === sessionId || chatState.sessionId === sessionId) {
+                startNewChat();
+            } else {
+                loadChatHistorySessions();
+            }
+        } else {
+            alert('Gagal menghapus sesi: ' + (data.message || 'Terjadi kesalahan'));
+        }
+    })
+    .catch(function(err) {
+        console.error('Delete session error:', err);
+        alert('Terjadi kesalahan koneksi saat menghapus sesi.');
+    });
+}
+
 // ===== Loading State =====
 function setLoading(loading) {
     chatState.isLoading = loading;
-    chatSend.disabled = loading;
-    chatInput.disabled = loading;
+    if (chatSend) chatSend.disabled = loading;
+    if (chatInput) chatInput.disabled = loading;
 
-    if (loading) {
-        typingIndicator.classList.add('visible');
-    } else {
-        typingIndicator.classList.remove('visible');
+    if (typingIndicator) {
+        if (loading) {
+            typingIndicator.classList.add('visible');
+        } else {
+            typingIndicator.classList.remove('visible');
+        }
     }
 
     scrollToBottom();
@@ -227,20 +498,25 @@ function setLoading(loading) {
 // ===== Scroll to Bottom =====
 function scrollToBottom() {
     setTimeout(function() {
-        chatMessages.scrollTop = chatMessages.scrollHeight;
+        if (chatMessages) {
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
     }, 50);
 }
 
 // ===== Enter Key to Send =====
-chatInput.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendMessage();
-    }
-});
+if (chatInput) {
+    chatInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+}
 
 // ===== Quick Questions =====
 function askQuick(question) {
+    if (!chatInput) return;
     chatInput.value = question;
     sendMessage();
 }
@@ -253,8 +529,13 @@ function setDetectionContext(context) {
 // ===== Auto-Initialize from Dataset & Saved JSON Script =====
 document.addEventListener('DOMContentLoaded', function() {
     const container = document.getElementById('chatContainer');
-    if (container && container.dataset.resultId) {
-        chatState.resultId = container.dataset.resultId;
+    if (container) {
+        if (container.dataset.resultId) {
+            chatState.resultId = container.dataset.resultId;
+        }
+        if (container.dataset.sessionId) {
+            chatState.sessionId = container.dataset.sessionId;
+        }
     }
 
     const savedDataEl = document.getElementById('savedChatData');

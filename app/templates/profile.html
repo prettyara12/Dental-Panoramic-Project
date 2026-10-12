@@ -7,11 +7,8 @@
         <!-- Page Title Bar -->
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xl); flex-wrap: wrap; gap: var(--space-md); padding-bottom: var(--space-md); border-bottom: 1px solid var(--border-subtle);">
             <div>
-                <div style="display: flex; align-items: center; gap: var(--space-xs); margin-bottom: 4px;">
-                    <span class="badge badge-clinical">Manajemen Akun</span>
-                    <span class="text-mono" style="font-size: 0.85rem; color: var(--text-muted);">ID: {{ user.id[:8] }}</span>
-                </div>
                 <h1>Profil Dokter Gigi</h1>
+                <p style="color: var(--text-muted); font-size: 0.85rem; margin: 2px 0 0;" class="text-mono">ID Pengguna: {{ user.id[:8] }}</p>
             </div>
             <div style="display: flex; gap: var(--space-xs); flex-wrap: wrap;">
                 <a href="{{ url_for('detection.upload_page') }}" class="btn btn-secondary btn-sm">

@@ -285,6 +285,196 @@ class SupabaseService:
                 return False
         return False
 
+    # ===== Chat Sessions Methods (Konsultasi Mandiri / Bebas) =====
+
+    def create_chat_session(
+        self,
+        user_id: str,
+        session_id: str,
+        title: str,
+        chat_history: Optional[List[Dict]] = None,
+    ) -> bool:
+        """Buat sesi chat umum baru di tabel chat_sessions."""
+        if not self.is_connected:
+            return False
+        try:
+            now_iso = datetime.now().isoformat()
+            record = {
+                "user_id": user_id,
+                "session_id": session_id,
+                "title": title[:100] if title else "Konsultasi Baru",
+                "chat_history": json.dumps(chat_history or []),
+                "created_at": now_iso,
+                "updated_at": now_iso,
+            }
+            self.client.table("chat_sessions").insert(record).execute()
+            return True
+        except Exception as e:
+            print(f"[SupabaseService] Create chat session error: {e}")
+            return False
+
+    def get_chat_session(self, session_id: str, user_id: Optional[str] = None) -> Optional[Dict]:
+        """Ambil satu sesi chat umum berdasarkan session_id."""
+        if not self.is_connected:
+            return None
+        try:
+            query = self.client.table("chat_sessions").select("*").eq("session_id", session_id)
+            if user_id:
+                query = query.eq("user_id", user_id)
+            res = query.limit(1).execute()
+            if res.data:
+                record = res.data[0]
+                if record.get("chat_history"):
+                    try:
+                        record["chat_history"] = json.loads(record["chat_history"])
+                    except Exception:
+                        record["chat_history"] = []
+                else:
+                    record["chat_history"] = []
+                return record
+            return None
+        except Exception as e:
+            print(f"[SupabaseService] Get chat session error: {e}")
+            return None
+
+    def update_chat_session_history(
+        self,
+        session_id: str,
+        chat_history: List[Dict],
+        user_id: Optional[str] = None,
+        title: Optional[str] = None,
+    ) -> bool:
+        """Perbarui percakapan (dan opsi judul) untuk sesi chat umum."""
+        if not self.is_connected:
+            return False
+        try:
+            update_data = {
+                "chat_history": json.dumps(chat_history),
+                "updated_at": datetime.now().isoformat(),
+            }
+            if title:
+                update_data["title"] = title[:100]
+
+            query = self.client.table("chat_sessions").update(update_data).eq("session_id", session_id)
+            if user_id:
+                query = query.eq("user_id", user_id)
+            query.execute()
+            return True
+        except Exception as e:
+            print(f"[SupabaseService] Update chat session error: {e}")
+            return False
+
+    def delete_chat_session(self, session_id: str, user_id: Optional[str] = None) -> bool:
+        """Hapus sesi chat umum."""
+        if not self.is_connected:
+            return False
+        try:
+            query = self.client.table("chat_sessions").delete().eq("session_id", session_id)
+            if user_id:
+                query = query.eq("user_id", user_id)
+            query.execute()
+            return True
+        except Exception as e:
+            print(f"[SupabaseService] Delete chat session error: {e}")
+            return False
+
+    def get_all_chat_sessions(self, user_id: str) -> List[Dict]:
+        """
+        Ambil gabungan seluruh riwayat sesi percakapan untuk user tertentu:
+        1. Sesi terkait pemeriksaan rontgen (dari tabel history).
+        2. Sesi konsultasi bebas/umum (dari tabel chat_sessions).
+        Diurutkan berdasarkan timestamp terbaru.
+        """
+        combined: List[Dict] = []
+        if not self.is_connected:
+            return combined
+
+        # 1. Ambil dari tabel history
+        try:
+            hist_res = (
+                self.client.table("history")
+                .select("id, result_id, disease_class, created_at, chat_history")
+                .eq("user_id", user_id)
+                .order("created_at", desc=True)
+                .limit(50)
+                .execute()
+            )
+            for h in (hist_res.data or []):
+                disease_list = []
+                if h.get("disease_class"):
+                    try:
+                        disease_list = json.loads(h["disease_class"])
+                    except Exception:
+                        disease_list = []
+
+                chat_msgs = []
+                if h.get("chat_history"):
+                    try:
+                        chat_msgs = json.loads(h["chat_history"])
+                    except Exception:
+                        chat_msgs = []
+
+                last_msg = ""
+                if chat_msgs and len(chat_msgs) > 0:
+                    last_msg = chat_msgs[-1].get("content", "")
+
+                subtitle_str = ", ".join(disease_list) if disease_list else "Normal / Tidak ada kelainan"
+                combined.append({
+                    "id": h["result_id"],
+                    "session_id": h["result_id"],
+                    "type": "examination",
+                    "title": f"Pemeriksaan #{h['result_id']}",
+                    "subtitle": subtitle_str,
+                    "disease_class": disease_list,
+                    "created_at": h.get("created_at", ""),
+                    "message_count": len(chat_msgs),
+                    "has_chat": len(chat_msgs) > 0,
+                    "last_message": last_msg[:120],
+                })
+        except Exception as e:
+            print(f"[SupabaseService] Error fetching history sessions: {e}")
+
+        # 2. Ambil dari tabel chat_sessions
+        try:
+            cs_res = (
+                self.client.table("chat_sessions")
+                .select("id, session_id, title, created_at, updated_at, chat_history")
+                .eq("user_id", user_id)
+                .order("updated_at", desc=True)
+                .limit(50)
+                .execute()
+            )
+            for cs in (cs_res.data or []):
+                chat_msgs = []
+                if cs.get("chat_history"):
+                    try:
+                        chat_msgs = json.loads(cs["chat_history"])
+                    except Exception:
+                        chat_msgs = []
+
+                last_msg = ""
+                if chat_msgs and len(chat_msgs) > 0:
+                    last_msg = chat_msgs[-1].get("content", "")
+
+                combined.append({
+                    "id": cs["session_id"],
+                    "session_id": cs["session_id"],
+                    "type": "general",
+                    "title": cs.get("title") or "Konsultasi Umum",
+                    "subtitle": "Konsultasi Klinis Bebas",
+                    "disease_class": [],
+                    "created_at": cs.get("updated_at") or cs.get("created_at") or "",
+                    "message_count": len(chat_msgs),
+                    "has_chat": len(chat_msgs) > 0,
+                    "last_message": last_msg[:120],
+                })
+        except Exception as e:
+            print(f"[SupabaseService] Error fetching general chat sessions: {e}")
+
+        # 3. Urutkan berdasarkan created_at descending (terbaru di atas)
+        combined.sort(key=lambda item: item.get("created_at") or "", reverse=True)
+        return combined
+
 
 _supabase_instance = None
 

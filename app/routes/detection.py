@@ -259,10 +259,39 @@ def result_page(result_id: str):
         flash("Hasil deteksi tidak ditemukan.", "error")
         return redirect(url_for("detection.history_page"))
 
+    # Baca metadata info kelas jika tersedia
+    detected_classes_info = []
+    results_dir = UPLOAD_FOLDER / "results" / result_id
+    info_path = results_dir / "info.json"
+    if info_path.exists():
+        try:
+            with open(info_path, "r", encoding="utf-8") as f:
+                info_data = json.load(f)
+                detected_classes_info = info_data.get("detected_classes", [])
+        except Exception:
+            pass
+
+    # Fallback jika record lama belum memiliki info.json
+    if not detected_classes_info and record.get("disease_class"):
+        classes_raw = record["disease_class"]
+        if isinstance(classes_raw, str):
+            try:
+                classes_raw = json.loads(classes_raw)
+            except Exception:
+                classes_raw = [classes_raw]
+        if isinstance(classes_raw, list):
+            for idx, cname in enumerate(classes_raw):
+                detected_classes_info.append({
+                    "id": idx,
+                    "name": str(cname),
+                    "count": 1,
+                })
+
     return render_template(
         "result.html",
         result_id=result_id,
         record=record,
+        detected_classes_info=detected_classes_info,
     )
 
 
@@ -302,8 +331,20 @@ def serve_result_file(filename: str):
             alt_filename = filename[:-21] + "result_detection.jpg"
             if (results_dir / alt_filename).exists():
                 return send_from_directory(str(results_dir), alt_filename)
+        elif "result_detections_class_" in filename and filename.endswith(".jpg"):
+            alt_filename = filename[:filename.rfind("result_detections_class_")] + "result_detections.jpg"
+            if (results_dir / alt_filename).exists():
+                return send_from_directory(str(results_dir), alt_filename)
         elif filename.endswith("result_gradcam_overlay.jpg"):
             alt_filename = filename.replace("result_gradcam_overlay.jpg", "result_gradcam.jpg")
+            if (results_dir / alt_filename).exists():
+                return send_from_directory(str(results_dir), alt_filename)
+        elif "result_gradcam_overlay_class_" in filename and filename.endswith(".jpg"):
+            alt_filename = filename[:filename.rfind("result_gradcam_overlay_class_")] + "result_gradcam_overlay.jpg"
+            if (results_dir / alt_filename).exists():
+                return send_from_directory(str(results_dir), alt_filename)
+        elif "result_gradcam_heatmap_class_" in filename and filename.endswith(".jpg"):
+            alt_filename = filename[:filename.rfind("result_gradcam_heatmap_class_")] + "result_gradcam_heatmap.jpg"
             if (results_dir / alt_filename).exists():
                 return send_from_directory(str(results_dir), alt_filename)
         elif filename.endswith("result_gradcam.jpg"):

@@ -73,6 +73,8 @@ class GradCAM:
         input_tensor: torch.Tensor,
         target_class: Optional[int] = None,
         target_scale: int = 0,
+        conf_threshold: float = 0.25,
+        **kwargs,
     ) -> np.ndarray:
         """
         Generate Grad-CAM heatmap untuk input citra.
@@ -211,6 +213,8 @@ class GradCAMPlusPlus(GradCAM):
         input_tensor: torch.Tensor,
         target_class: Optional[int] = None,
         target_scale: int = 0,
+        conf_threshold: float = 0.25,
+        **kwargs,
     ) -> np.ndarray:
         """
         Generate Grad-CAM++ heatmap.
@@ -296,14 +300,16 @@ class UltralyticsGradCAM:
         else:
             self.model = model
 
-        # Cari layer SPPF secara otomatis
+        # Prioritaskan layer Neck P3 (resolusi tinggi stride 8) untuk deteksi gigi presisi, fallback ke SPPF
+        if target_layer is None:
+            target_layer = self._find_neck_layer(self.model)
         if target_layer is None:
             target_layer = self._find_sppf_layer(self.model)
 
         if target_layer is None:
             raise RuntimeError(
-                "Layer bertipe SPPF tidak ditemukan di dalam model Ultralytics. "
-                "Pastikan model memiliki layer SPPF untuk Grad-CAM."
+                "Layer target (Neck P3 atau SPPF) tidak ditemukan di dalam model Ultralytics. "
+                "Pastikan model memiliki layer fitur yang valid untuk Grad-CAM."
             )
 
         self.target_layer = target_layer
@@ -315,6 +321,27 @@ class UltralyticsGradCAM:
         # Register forward & backward hooks
         self._forward_hook = self.target_layer.register_forward_hook(self._save_features)
         self._backward_hook = self.target_layer.register_full_backward_hook(self._save_gradients)
+
+    def _find_neck_layer(self, root_module: nn.Module) -> Optional[nn.Module]:
+        """Cari layer Neck P3 (layer feature resolusi tinggi yang langsung masuk ke Detect head)."""
+        candidates = []
+        if hasattr(root_module, "model"):
+            candidates.append(root_module.model)
+            if hasattr(root_module.model, "model"):
+                candidates.append(root_module.model.model)
+        candidates.append(root_module)
+
+        for container in candidates:
+            if isinstance(container, (nn.Sequential, nn.ModuleList, list, tuple)):
+                try:
+                    last_m = container[-1]
+                    if hasattr(last_m, "f") and isinstance(last_m.f, (list, tuple)) and len(last_m.f) > 0:
+                        p3_idx = last_m.f[0]
+                        if isinstance(p3_idx, int) and p3_idx < len(container):
+                            return container[p3_idx]
+                except Exception:
+                    pass
+        return None
 
     def _find_sppf_layer(self, root_module: nn.Module) -> Optional[nn.Module]:
         """Cari layer bertipe SPPF di dalam model.model.model secara otomatis."""
@@ -353,13 +380,15 @@ class UltralyticsGradCAM:
         self,
         input_tensor: torch.Tensor,
         target_class: Optional[int] = None,
+        conf_threshold: float = 0.25,
     ) -> np.ndarray:
         """
-        Generate Grad-CAM heatmap untuk input citra.
+        Generate Grad-CAM heatmap untuk input citra dengan targeted anchor dan element-wise weighting.
 
         Args:
             input_tensor: Tensor citra (1, 3, H, W) atau (3, H, W).
             target_class: Index kelas target (0..nc-1). None = kelas dengan aktivasi tertinggi.
+            conf_threshold: Ambang batas confidence untuk mengisolasi anchor deteksi positif.
 
         Returns:
             heatmap: Numpy array 2D (H, W) float32 dengan range [0.0, 1.0].
@@ -386,37 +415,41 @@ class UltralyticsGradCAM:
         cls_scores = preds[0, 4:, :]  # shape: (nc, num_anchors)
         num_classes = cls_scores.shape[0]
 
-        # Tentukan target class jika belum dispesifikasikan
-        if target_class is None:
-            target_class = int(cls_scores.max(dim=1).values.argmax().item())
+        # Tentukan target score: mode semua penyakit ("all" atau None) vs per-penyakit spesifik
+        if target_class is None or str(target_class).lower() == "all":
+            # Mode Semua Penyakit: Akumulasi gradien dari seluruh anchor positif yang terdeteksi
+            pos_mask = cls_scores >= conf_threshold  # shape: (nc, num_anchors)
+            if pos_mask.any():
+                target_score = cls_scores[pos_mask].sum()
+            else:
+                target_score = cls_scores.max()
         else:
             target_class = int(target_class)
             if target_class < 0 or target_class >= num_classes:
                 target_class = 0
+            class_scores = cls_scores[target_class]
+            # Mode Per-Penyakit: Akumulasi seluruh anchor deteksi positif untuk penyakit yang dipilih
+            pos_mask = class_scores >= conf_threshold
+            if pos_mask.any():
+                target_score = class_scores[pos_mask].sum()
+            else:
+                target_score = class_scores.max()
 
-        # Ambil score target class untuk backward pass
-        target_score = cls_scores[target_class].sum()
-
-        # Backward pass untuk mendapatkan gradient terhadap SPPF
+        # Backward pass untuk mendapatkan gradient terhadap target layer
         target_score.backward(retain_graph=True)
 
         if self._gradients is None or self._features is None:
             raise RuntimeError(
-                "Gradients atau features tidak berhasil ditangkap oleh hook SPPF. "
-                "Pastikan layer SPPF terhubung dalam graf komputasi."
+                "Gradients atau features tidak berhasil ditangkap oleh hook target layer. "
+                "Pastikan target layer terhubung dalam graf komputasi."
             )
 
         gradients = self._gradients  # (1, C, h, w)
         features = self._features    # (1, C, h, w)
 
-        # Global Average Pooling pada gradien
-        weights = gradients.mean(dim=(2, 3), keepdim=True)  # (1, C, 1, 1)
-
-        # Kombinasi linier berbobot terhadap feature map
-        cam = (weights * features).sum(dim=1, keepdim=True)  # (1, 1, h, w)
-
-        # Aktivasi ReLU — hanya area yang berkontribusi positif
-        cam = F.relu(cam)
+        # Element-wise weighting (HiResCAM) mempertahankan lokalisasi spasial
+        # deteksi objek tanpa mendilusi gradien ke seluruh citra
+        cam = F.relu((gradients * features).sum(dim=1, keepdim=True))  # (1, 1, h, w)
 
         # Resize heatmap kembali ke resolusi input citra
         cam = F.interpolate(
@@ -426,12 +459,21 @@ class UltralyticsGradCAM:
             align_corners=False,
         )
 
-        # Normalisasi ke rentang [0, 1]
+        # Normalisasi ke rentang [0, 1] dan difusi spasial Gaussian
         cam = cam.squeeze().detach().cpu().numpy()
         cam_min = cam.min()
         cam_max = cam.max()
         if cam_max > cam_min:
             cam = (cam - cam_min) / (cam_max - cam_min + 1e-8)
+            # Terapkan Receptive Field Gaussian Diffusion agar gradasi panas menyebar
+            # secara alami menyelimuti seluruh struktur anatomi gigi (seperti Gambar 2)
+            h_img, w_img = cam.shape[:2]
+            sigma = max(15.0, min(h_img, w_img) * 0.04)
+            cam = cv2.GaussianBlur(cam, (0, 0), sigmaX=sigma, sigmaY=sigma)
+            cam_min_s = cam.min()
+            cam_max_s = cam.max()
+            if cam_max_s > cam_min_s:
+                cam = (cam - cam_min_s) / (cam_max_s - cam_min_s + 1e-8)
         else:
             cam = np.zeros_like(cam)
 
@@ -441,6 +483,7 @@ class UltralyticsGradCAM:
         self,
         input_tensor: torch.Tensor,
         classes: Optional[List[int]] = None,
+        conf_threshold: float = 0.25,
     ) -> Dict[int, np.ndarray]:
         """
         Generate heatmap untuk beberapa kelas target.
@@ -448,6 +491,7 @@ class UltralyticsGradCAM:
         Args:
             input_tensor: Tensor citra (1, 3, H, W).
             classes: List index kelas target.
+            conf_threshold: Ambang batas confidence untuk mengisolasi anchor deteksi positif.
 
         Returns:
             Dict {class_id: heatmap_array}.
@@ -457,7 +501,11 @@ class UltralyticsGradCAM:
 
         results = {}
         for cls_id in classes:
-            results[cls_id] = self.generate(input_tensor, target_class=cls_id)
+            results[cls_id] = self.generate(
+                input_tensor,
+                target_class=cls_id,
+                conf_threshold=conf_threshold,
+            )
         return results
 
     def remove_hooks(self):

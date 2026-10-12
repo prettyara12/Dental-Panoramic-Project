@@ -54,3 +54,24 @@ CREATE POLICY "Allow all operations on users" ON users
 
 CREATE POLICY "Allow all operations on history" ON history
     FOR ALL USING (true) WITH CHECK (true);
+
+-- Tabel chat_sessions (Sesi konsultasi bebas/umum tanpa hasil deteksi)
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    session_id TEXT UNIQUE NOT NULL,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    chat_history TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated_at ON chat_sessions (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_session_id ON chat_sessions (session_id);
+
+ALTER TABLE chat_sessions ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow all operations on chat_sessions" ON chat_sessions
+    FOR ALL USING (true) WITH CHECK (true);
+

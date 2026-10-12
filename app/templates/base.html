@@ -43,8 +43,7 @@
                         class="nav-link {% if request.endpoint and 'detection' in request.endpoint and 'history' not in request.endpoint %}active{% endif %}">Deteksi</a>
                 </li>
                 <li><a href="{{ url_for('chatbot.chat_page') }}"
-                        class="nav-link {% if request.endpoint and 'chatbot' in request.endpoint %}active{% endif %}">AI
-                        Konsultasi</a></li>
+                        class="nav-link {% if request.endpoint and 'chatbot' in request.endpoint %}active{% endif %}">Konsultasi Klinis</a></li>
                 <li><a href="{{ url_for('main.about') }}"
                         class="nav-link {% if request.endpoint == 'main.about' %}active{% endif %}">Tentang Riset</a>
                 </li>

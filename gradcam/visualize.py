@@ -308,9 +308,16 @@ def create_comparison_grid(
     # Panel per kelas: Menggabungkan Heatmap Overlay + Bounding Box Deteksi
     for cls_id in sorted(heatmaps.keys()):
         hm = heatmaps[cls_id]
+
+        # Saring deteksi khusus hanya untuk kelas ini agar bounding box sesuai dengan kelas panel
+        cls_detections = None
+        if detections is not None and len(detections) > 0:
+            cls_mask = detections[:, 5].astype(int) == cls_id
+            cls_detections = detections[cls_mask]
+
         vis = create_gradcam_visualization(
             image, hm,
-            detections=detections,
+            detections=cls_detections,
             target_class=cls_id,
             alpha=alpha,
             colormap=colormap,

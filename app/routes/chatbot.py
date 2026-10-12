@@ -35,25 +35,117 @@ def _get_supabase_service():
     return _supabase_service
 
 
+import uuid
+
 @chatbot_bp.route("/")
 @login_required
 def chat_page():
-    """Halaman chatbot. Mendukung query parameter ?result_id=... untuk konteks pemeriksaan aktif."""
+    """Halaman chatbot. Mendukung query parameter ?result_id=... atau ?session_id=..."""
     user_id = session.get("user_id")
     result_id = request.args.get("result_id")
+    session_id = request.args.get("session_id")
     db = _get_supabase_service()
     recent_history = db.get_history(user_id=user_id, limit=5)
 
     active_record = None
+    active_session = None
     if result_id:
         active_record = db.get_detection_by_id(result_id, user_id=user_id)
+    elif session_id:
+        active_session = db.get_chat_session(session_id, user_id=user_id)
 
     return render_template(
         "chatbot.html",
         recent_history=recent_history,
         active_record=active_record,
+        active_session=active_session,
         result_id=result_id,
+        session_id=session_id,
     )
+
+
+@chatbot_bp.route("/sessions", methods=["GET"])
+@login_required
+def get_sessions():
+    """Mengembalikan daftar seluruh sesi konsultasi pengguna (pemeriksaan + konsultasi umum)."""
+    user_id = session.get("user_id")
+    db = _get_supabase_service()
+    sessions = db.get_all_chat_sessions(user_id=user_id)
+    return jsonify({"success": True, "sessions": sessions})
+
+
+@chatbot_bp.route("/session/<session_id>", methods=["GET"])
+@login_required
+def get_session_detail(session_id: str):
+    """Mengambil riwayat percakapan dan metadata lengkap satu sesi tertentu secara seamless."""
+    user_id = session.get("user_id")
+    db = _get_supabase_service()
+
+    # 1. Cek sesi konsultasi umum
+    cs = db.get_chat_session(session_id, user_id=user_id)
+    if cs:
+        return jsonify({
+            "success": True,
+            "session": {
+                "id": cs["session_id"],
+                "session_id": cs["session_id"],
+                "type": "general",
+                "title": cs.get("title") or "Konsultasi Umum",
+                "subtitle": "Konsultasi Klinis Bebas",
+                "disease_class": [],
+                "created_at": cs.get("updated_at") or cs.get("created_at") or "",
+                "chat_history": cs.get("chat_history") or [],
+            }
+        })
+
+    # 2. Cek rekam pemeriksaan radiografik
+    record = db.get_detection_by_id(session_id, user_id=user_id)
+    if record:
+        subtitle_str = ", ".join(record.get("disease_class") or []) if record.get("disease_class") else "Normal / Tidak ada kelainan"
+        return jsonify({
+            "success": True,
+            "session": {
+                "id": record["result_id"],
+                "session_id": record["result_id"],
+                "type": "examination",
+                "title": f"Pemeriksaan #{record['result_id']}",
+                "subtitle": subtitle_str,
+                "disease_class": record.get("disease_class") or [],
+                "created_at": record.get("created_at") or "",
+                "chat_history": record.get("chat_history") or [],
+                "original_image": record.get("original_image") or "",
+                "detection_context": {
+                    "result_id": record["result_id"],
+                    "disease_class": record.get("disease_class", []),
+                    "confidence_score": record.get("confidence_score", 0),
+                    "gemini_analysis": record.get("gemini_analysis", ""),
+                }
+            }
+        })
+
+    return jsonify({"success": False, "message": "Sesi percakapan tidak ditemukan."}), 404
+
+
+@chatbot_bp.route("/session/<session_id>", methods=["DELETE"])
+@login_required
+def delete_session(session_id: str):
+    """Hapus sesi obrolan umum atau reset riwayat obrolan pemeriksaan."""
+    user_id = session.get("user_id")
+    db = _get_supabase_service()
+
+    # Cek apakah chat_sessions
+    cs = db.get_chat_session(session_id, user_id=user_id)
+    if cs:
+        deleted = db.delete_chat_session(session_id, user_id=user_id)
+        return jsonify({"success": deleted})
+
+    # Cek apakah history
+    record = db.get_detection_by_id(session_id, user_id=user_id)
+    if record:
+        updated = db.update_chat_history(session_id, [], user_id=user_id)
+        return jsonify({"success": updated})
+
+    return jsonify({"success": False, "message": "Sesi tidak ditemukan."}), 404
 
 
 @chatbot_bp.route("/send", methods=["POST"])
@@ -61,22 +153,8 @@ def chat_page():
 def send_message():
     """
     API endpoint untuk mengirim pesan ke chatbot.
-    Chatbot dibatasi hanya menjawab pertanyaan terkait hasil deteksi user sendiri.
-    (Sesuai Use Case 4.6 Skripsi)
-
-    Request JSON:
-        {
-            "message": "teks pesan",
-            "result_id": "a3a35c7d",     // opsional: kunci konteks pada rekam spesifik
-            "detection_context": {...},  // opsional
-            "history": [...]             // opsional
-        }
-
-    Response JSON:
-        {
-            "response": "teks respons AI",
-            "success": true/false
-        }
+    Mendukung konsultasi terikat rekam medis (result_id) dan konsultasi umum (session_id).
+    Jika belum ada sesi, otomatis membuat session_id baru dengan judul otomatis.
     """
     data = request.get_json()
 
@@ -86,14 +164,16 @@ def send_message():
             "success": False,
         }), 400
 
-    # Ambil riwayat deteksi user sebagai konteks (batasi chatbot pada konteks user)
     user_id = session.get("user_id")
     user_name = session.get("user_name", "Dokter")
     db = _get_supabase_service()
 
     user_detection_context = data.get("detection_context")
     result_id = data.get("result_id")
+    session_id = data.get("session_id")
+
     record = None
+    chat_sess_record = None
     db_chat_history = []
 
     if result_id:
@@ -109,21 +189,20 @@ def send_message():
                 "created_at": record.get("created_at", ""),
                 "user_name": user_name,
             }
+    elif session_id:
+        chat_sess_record = db.get_chat_session(session_id, user_id=user_id)
+        if chat_sess_record:
+            db_chat_history = chat_sess_record.get("chat_history") or []
+            user_detection_context = {
+                "user_name": user_name,
+                "is_general_consultation": True,
+            }
 
     if not user_detection_context:
-        user_history = db.get_history(user_id=user_id, limit=10)
-        if user_history:
-            latest = user_history[0]
-            user_detection_context = {
-                "result_id": latest.get("result_id", ""),
-                "disease_class": latest.get("disease_class", []),
-                "confidence_score": latest.get("confidence_score", 0),
-                "gemini_analysis": latest.get("gemini_analysis", ""),
-                "original_image": latest.get("original_image", ""),
-                "created_at": latest.get("created_at", ""),
-                "user_name": user_name,
-                "total_history": len(user_history),
-            }
+        user_detection_context = {
+            "user_name": user_name,
+            "is_general_consultation": True,
+        }
 
     # Gunakan riwayat dari request jika ada, atau gunakan yang tersimpan di DB
     effective_history = data.get("history") or db_chat_history
@@ -135,13 +214,36 @@ def send_message():
         history=effective_history,
     )
 
-    # Simpan riwayat chat ke Supabase jika ada result_id dan request berhasil
-    if result.get("success") and result_id and record:
+    # Simpan riwayat chat ke Supabase jika request berhasil
+    if result.get("success"):
         new_history = list(db_chat_history)
         new_history.append({"role": "user", "content": data["message"].strip()})
         new_history.append({"role": "model", "content": result.get("response", "")})
-        db.update_chat_history(result_id=result_id, chat_history=new_history, user_id=user_id)
         result["saved_history"] = new_history
+
+        if result_id and record:
+            db.update_chat_history(result_id=result_id, chat_history=new_history, user_id=user_id)
+            result["result_id"] = result_id
+            result["session_type"] = "examination"
+        elif session_id and chat_sess_record:
+            db.update_chat_session_history(session_id=session_id, chat_history=new_history, user_id=user_id)
+            result["session_id"] = session_id
+            result["session_title"] = chat_sess_record.get("title", "")
+            result["session_type"] = "general"
+        else:
+            # Otomatis buat sesi konsultasi umum baru
+            new_session_id = f"sess_{uuid.uuid4().hex[:8]}"
+            first_msg = data["message"].strip()
+            auto_title = first_msg[:42] + ("..." if len(first_msg) > 42 else "")
+            db.create_chat_session(
+                user_id=user_id,
+                session_id=new_session_id,
+                title=auto_title,
+                chat_history=new_history,
+            )
+            result["session_id"] = new_session_id
+            result["session_title"] = auto_title
+            result["session_type"] = "general"
 
     return jsonify(result)
 
@@ -150,17 +252,22 @@ def send_message():
 @login_required
 def reset_chat():
     """
-    API endpoint untuk mereset riwayat percakapan pada rekam pemeriksaan tertentu.
+    API endpoint untuk mereset riwayat percakapan pada rekam pemeriksaan atau sesi umum.
     """
     data = request.get_json() or {}
     result_id = data.get("result_id")
-    if not result_id:
-        return jsonify({"success": False, "message": "result_id diperlukan."}), 400
-
+    session_id = data.get("session_id")
     user_id = session.get("user_id")
     db = _get_supabase_service()
-    success = db.update_chat_history(result_id=result_id, chat_history=[], user_id=user_id)
-    return jsonify({"success": success})
+
+    if result_id:
+        success = db.update_chat_history(result_id=result_id, chat_history=[], user_id=user_id)
+        return jsonify({"success": success})
+    elif session_id:
+        success = db.update_chat_session_history(session_id=session_id, chat_history=[], user_id=user_id)
+        return jsonify({"success": success})
+
+    return jsonify({"success": False, "message": "ID sesi tidak diberikan."}), 400
 
 
 @chatbot_bp.route("/explain", methods=["POST"])

@@ -5,16 +5,9 @@
 <!-- Scientific Hero Section -->
 <section class="section" style="padding-top: var(--space-xl); padding-bottom: var(--space-3xl); background-color: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">
     <div class="container" style="max-width: 980px; text-align: center;">
-        <div style="display: inline-flex; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-md);">
-            <span class="badge badge-clinical">Riset Akademis</span>
-            <span style="font-size: 0.85rem; color: var(--text-muted);">Explainable Deep Learning untuk Radiologi Dental</span>
-        </div>
-        <h1 style="font-size: 2.5rem; margin-bottom: var(--space-md); color: var(--brand-primary); line-height: 1.2;">
-            Deteksi dan Lokalisasi Penyakit Gigi pada Citra Panoramik X-Ray
+        <h1 style="font-size: 2.5rem; margin-bottom: var(--space-xl); color: var(--brand-primary); line-height: 1.2;">
+            Klasifikasi dan Lokalisasi Penyakit Gigi pada Citra Panoramik X-Ray
         </h1>
-        <p style="font-size: 1.05rem; color: var(--text-secondary); max-width: 720px; margin: 0 auto var(--space-2xl); line-height: 1.6;">
-            Instrumen analitik berbantuan komputer yang menggabungkan arsitektur YOLOv8 modifikasi ResNet dengan visualisasi atribusi fitur Grad-CAM untuk transparansi interpretasi radiografik.
-        </p>
 
         <div style="display: flex; justify-content: center; gap: var(--space-md); flex-wrap: wrap;">
             <a href="{{ url_for('detection.upload_page') }}" class="btn btn-primary btn-lg">
@@ -40,23 +33,11 @@
 <section class="section">
     <div class="container">
         <div style="text-align: center; margin-bottom: var(--space-2xl);">
-            <span class="badge badge-clinical" style="margin-bottom: 4px;">Cakupan Deteksi</span>
             <h2>Klasifikasi Kondisi & Patologi Gigi</h2>
             <p style="color: var(--text-secondary); max-width: 650px; margin: 0 auto; font-size: 1rem; line-height: 1.6;">
                 Sistem mampu mendeteksi {{ total_classes }} jenis kondisi dan anomali gigi pada radiograf panoramik secara otomatis melalui model deep learning YOLOv8.
             </p>
         </div>
-
-        <style>
-            .class-card-item {
-                padding: var(--space-md);
-                border-left: 3px solid var(--brand-accent);
-                background: var(--bg-surface);
-            }
-            .class-card-extra {
-                display: none;
-            }
-        </style>
 
         <div id="classesGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-md);">
             {% for kelas in all_classes %}
@@ -84,21 +65,9 @@
                     <polyline points="8 12 12 16 16 12"></polyline>
                     <line x1="12" y1="8" x2="12" y2="16"></line>
                 </svg>
-                <span id="toggleClassesBtnText">Lihat Semua {{ total_classes }} Kelas</span>
+                <span id="toggleClassesBtnText" data-total="{{ total_classes }}">Lihat Semua {{ total_classes }} Kelas</span>
             </button>
         </div>
-        <script>
-            function toggleClassesGrid() {
-                var extraCards = document.querySelectorAll('.class-card-extra');
-                var btnText = document.getElementById('toggleClassesBtnText');
-                if (!extraCards.length) return;
-                var isHidden = window.getComputedStyle(extraCards[0]).display === 'none';
-                extraCards.forEach(function(card) {
-                    card.style.display = isHidden ? 'block' : 'none';
-                });
-                btnText.textContent = isHidden ? 'Tampilkan Lebih Sedikit' : 'Lihat Semua {{ total_classes }} Kelas';
-            }
-        </script>
         {% endif %}
     </div>
 </section>
@@ -107,39 +76,38 @@
 <section class="section" style="background-color: var(--bg-surface); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
     <div class="container">
         <div style="text-align: center; margin-bottom: var(--space-2xl);">
-            <span class="badge badge-clinical" style="margin-bottom: 4px;">Pipeline Komputasi</span>
             <h2>Tahapan Alur Kerja Sistem</h2>
             <p style="color: var(--text-secondary); max-width: 600px; margin: 0 auto;">
                 Arsitektur komprehensif mulai dari pemrosesan citra hingga sintesis penalaran klinis.
             </p>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-lg);">
-            <div class="metric-card">
-                <div class="metric-label">Langkah 01</div>
-                <h4 style="margin: var(--space-xs) 0 4px;">Standardisasi Citra</h4>
-                <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0;">
+        <div class="pipeline-grid">
+            <div class="pipeline-step-card">
+                <span class="pipeline-step-num">1</span>
+                <h4 class="pipeline-step-title">Standardisasi Citra</h4>
+                <p class="pipeline-step-desc">
                     Letterbox preprocessing ke ukuran seragam 640x640 dengan preservasi rasio aspek orisinal.
                 </p>
             </div>
-            <div class="metric-card">
-                <div class="metric-label">Langkah 02</div>
-                <h4 style="margin: var(--space-xs) 0 4px;">Ekstraksi & Lokalisasi</h4>
-                <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0;">
+            <div class="pipeline-step-card">
+                <span class="pipeline-step-num">2</span>
+                <h4 class="pipeline-step-title">Ekstraksi & Lokalisasi</h4>
+                <p class="pipeline-step-desc">
                     Ekstraksi fitur multi-skala ResNet, fusi piramidal PAN-FPN, dan regresi anchor-free DFL.
                 </p>
             </div>
-            <div class="metric-card">
-                <div class="metric-label">Langkah 03</div>
-                <h4 style="margin: var(--space-xs) 0 4px;">Atribusi Grad-CAM</h4>
-                <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0;">
+            <div class="pipeline-step-card">
+                <span class="pipeline-step-num">3</span>
+                <h4 class="pipeline-step-title">Atribusi Grad-CAM</h4>
+                <p class="pipeline-step-desc">
                     Gradien layer konvolusi target dipetakan menjadi peta panas visual penjelas keputusan model.
                 </p>
             </div>
-            <div class="metric-card">
-                <div class="metric-label">Langkah 04</div>
-                <h4 style="margin: var(--space-xs) 0 4px;">Sintesis Rekam Klinis</h4>
-                <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0;">
+            <div class="pipeline-step-card">
+                <span class="pipeline-step-num">4</span>
+                <h4 class="pipeline-step-title">Sintesis Rekam Klinis</h4>
+                <p class="pipeline-step-desc">
                     Penyimpanan log riwayat di Supabase dan penyusunan narasi asistif melalui Gemini 2.5 Flash.
                 </p>
             </div>

@@ -119,4 +119,33 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // ===== Toggle Classes Grid on Homepage (F-10) =====
+    window.toggleClassesGrid = function() {
+        var extraCards = document.querySelectorAll('.class-card-extra');
+        var btnText = document.getElementById('toggleClassesBtnText');
+        if (!extraCards.length) return;
+        var isHidden = window.getComputedStyle(extraCards[0]).display === 'none';
+        extraCards.forEach(function(card) {
+            card.style.display = isHidden ? 'block' : 'none';
+        });
+        if (btnText) {
+            var total = btnText.getAttribute('data-total') || '';
+            btnText.textContent = isHidden ? 'Tampilkan Lebih Sedikit' : ('Lihat Semua ' + (total ? total + ' ' : '') + 'Kelas');
+        }
+    };
+
+    // ===== Toggle Target Classes List on Detect Page (F-10) =====
+    window.toggleTargetClassesList = function() {
+        var listEl = document.getElementById('targetClassesList');
+        var btn = document.getElementById('btnToggleTargetClasses');
+        if (!listEl) return;
+        var isHidden = listEl.style.display === 'none';
+        listEl.style.display = isHidden ? 'block' : 'none';
+        if (btn) {
+            btn.textContent = isHidden ? 'Sembunyikan' : 'Tampilkan Daftar';
+            btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+        }
+    };
+
 });
+

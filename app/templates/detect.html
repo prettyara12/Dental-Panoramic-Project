@@ -5,13 +5,9 @@
 <section class="section">
     <div class="container" style="max-width: 840px;">
         <div style="text-align: center; margin-bottom: var(--space-2xl);">
-            <div style="display: inline-flex; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-xs);">
-                <span class="badge badge-clinical">Konsol Radiografi</span>
-                <span style="font-size: 0.85rem; color: var(--text-muted);">YOLOv8-ResNet Engine</span>
-            </div>
             <h1>Analisis Citra Panoramik Gigi</h1>
             <p style="max-width: 600px; margin: 0 auto; color: var(--text-secondary);">
-                Unggah citra radiograf panoramik untuk mendeteksi {{ total_classes }} jenis kondisi gigi secara otomatis.
+                Unggah citra radiograf panoramik untuk mendeteksi {{ total_classes }} jenis kondisi gigi secara otomatis melalui model YOLOv8-ResNet.
             </p>
         </div>
 
@@ -112,18 +108,6 @@
                 </div>
             </div>
         </div>
-        <script>
-            function toggleTargetClassesList() {
-                var listEl = document.getElementById('targetClassesList');
-                var previewEl = document.getElementById('targetClassesPreview');
-                var btn = document.getElementById('btnToggleTargetClasses');
-                if (!listEl) return;
-                var isHidden = listEl.style.display === 'none';
-                listEl.style.display = isHidden ? 'block' : 'none';
-                btn.textContent = isHidden ? 'Sembunyikan' : 'Tampilkan Daftar';
-                btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
-            }
-        </script>
     </div>
 </section>
 

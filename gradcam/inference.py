@@ -72,6 +72,7 @@ class DentalDetector:
         self.is_ultralytics = hasattr(model, "names") and hasattr(model, "predict")
         self.model = model
 
+        self.gradcam: Union[GradCAM, UltralyticsGradCAM, Any]
         if self.is_ultralytics:
             # Ultralytics model
             self.class_names = model.names
@@ -80,7 +81,7 @@ class DentalDetector:
                     self.model.to(self.device)
                 except Exception:
                     pass
-            # Setup Ultralytics Grad-CAM (otomatis mendeteksi modul SPPF)
+            # Setup Ultralytics Grad-CAM (otomatis mendeteksi modul Neck/SPPF)
             self.gradcam = UltralyticsGradCAM(model=self.model)
         else:
             # Custom PyTorch model
@@ -198,15 +199,15 @@ class DentalDetector:
         tensor, meta = preprocess(image_path, img_size=img_size)
         tensor = tensor.to(self.device)
 
-        # 3. Tentukan target class
-        if target_class is None and len(result["detections"]) > 0:
-            best_idx = result["detections"][:, 4].argmax()
-            target_class = int(result["detections"][best_idx, 5])
-        elif target_class is None:
-            target_class = 0
+        # 3. Tentukan target class awal (default 'all' untuk mencakup seluruh penyakit yang terdeteksi)
+        main_target_class = target_class if target_class is not None else "all"
 
-        # 4. Generate Grad-CAM heatmap
-        heatmap = self.gradcam.generate(tensor, target_class=target_class)
+        # 4. Generate Grad-CAM heatmap utama
+        heatmap = self.gradcam.generate(
+            tensor,
+            target_class=main_target_class,
+            conf_threshold=self.conf_threshold,
+        )
 
         # Resize heatmap ke ukuran citra asli
         orig_h, orig_w = result["image"].shape[:2]
@@ -216,7 +217,7 @@ class DentalDetector:
         )
 
         result["heatmap"] = heatmap_resized
-        result["target_class"] = target_class
+        result["target_class"] = main_target_class
 
         # 5. Visualisasi overlay heatmap murni (tanpa bounding box), heatmap murni, dan visualisasi gabungan
         result["overlay"] = overlay_heatmap(
@@ -235,51 +236,86 @@ class DentalDetector:
             image=result["image"],
             heatmap=heatmap_resized,
             detections=result["detections"],
-            target_class=target_class,
+            target_class=None if main_target_class == "all" else main_target_class,
             class_names=self.class_names,
         )
 
-        # 6. Generate heatmap untuk matriks komparasi
-        if all_classes:
-            heatmaps_all = {}
-            if len(result["detections"]) > 0:
-                unique_classes = list(np.unique(result["detections"][:, 5].astype(int)))
-                compare_classes = unique_classes
-            else:
-                compare_classes = [target_class if target_class is not None else 0]
+        # 6. Generate heatmap dan bounding box per-penyakit (untuk filter dropdown & matriks komparasi)
+        class_views = {}
+        detected_classes_info = []
+        if len(result["detections"]) > 0:
+            unique_classes = sorted(list(np.unique(result["detections"][:, 5].astype(int))))
+        else:
+            unique_classes = []
 
-            for cls in compare_classes:
-                hm = self.gradcam.generate(tensor, target_class=cls)
-                hm_resized = cv2.resize(hm, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
-                heatmaps_all[cls] = hm_resized
+        for cls in unique_classes:
+            cls_name = get_class_name(self.class_names, cls)
+            cls_mask = result["detections"][:, 5].astype(int) == cls
+            cls_dets = result["detections"][cls_mask]
+            cls_count = int(len(cls_dets))
 
-            result["heatmaps_all"] = heatmaps_all
+            detected_classes_info.append({
+                "id": int(cls),
+                "name": str(cls_name),
+                "count": cls_count,
+            })
 
-            # Buat pasangan komparasi 2-panel per penyakit [Original | Deteksi & Grad-CAM: <Penyakit>]
-            comparison_pairs = []
-            for idx, cls in enumerate(compare_classes):
-                pair_grid = create_comparison_grid(
-                    image=result["image"],
-                    heatmaps={cls: heatmaps_all[cls]},
-                    detections=result["detections"],
-                    class_names=self.class_names,
-                )
-                cls_name = get_class_name(self.class_names, cls)
-                comparison_pairs.append({
-                    "index": idx,
-                    "class_id": cls,
-                    "class_name": cls_name,
-                    "image": pair_grid,
-                })
-            result["comparison_pairs"] = comparison_pairs
-
-            # Grid gabungan (sebagai fallback kompatibilitas)
-            result["comparison_grid"] = create_comparison_grid(
+            # Grad-CAM spesifik untuk kelas ini (mencakup seluruh gigi yang terdeteksi untuk penyakit ini)
+            hm_cls = self.gradcam.generate(
+                tensor,
+                target_class=cls,
+                conf_threshold=self.conf_threshold,
+            )
+            hm_cls_resized = cv2.resize(hm_cls, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
+            overlay_cls = overlay_heatmap(
                 image=result["image"],
-                heatmaps=heatmaps_all,
-                detections=result["detections"],
+                heatmap=hm_cls_resized,
+                alpha=GRADCAM_ALPHA,
+                colormap=GRADCAM_COLORMAP,
+            )
+            pure_hm_cls = create_pure_heatmap(
+                heatmap=hm_cls_resized,
+                colormap=GRADCAM_COLORMAP,
+            )
+            # Bounding box hanya untuk kelas ini
+            det_img_cls = draw_detections(
+                result["image"],
+                cls_dets,
                 class_names=self.class_names,
             )
+
+            class_views[cls] = {
+                "class_id": int(cls),
+                "class_name": str(cls_name),
+                "count": cls_count,
+                "heatmap": hm_cls_resized,
+                "overlay": overlay_cls,
+                "pure_heatmap": pure_hm_cls,
+                "detection_image": det_img_cls,
+            }
+
+        result["class_views"] = class_views
+        result["detected_classes_info"] = detected_classes_info
+
+        # Buat pasangan komparasi 2-panel per penyakit [Original | Deteksi & Grad-CAM: <Penyakit>]
+        comparison_pairs = []
+        for idx, cls in enumerate(unique_classes):
+            cview = class_views[cls]
+            cls_mask = result["detections"][:, 5].astype(int) == cls
+            cls_dets = result["detections"][cls_mask]
+            pair_grid = create_comparison_grid(
+                image=result["image"],
+                heatmaps={cls: cview["heatmap"]},
+                detections=cls_dets,
+                class_names=self.class_names,
+            )
+            comparison_pairs.append({
+                "index": idx,
+                "class_id": cls,
+                "class_name": cview["class_name"],
+                "image": pair_grid,
+            })
+        result["comparison_pairs"] = comparison_pairs
 
         return result
 
@@ -300,11 +336,12 @@ class DentalDetector:
         Returns:
             Dictionary {key: path_file}.
         """
+        import json
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         saved = {}
 
-        # 1. Simpan Grad-CAM Overlay murni (tanpa bounding box, Gambar 3)
+        # 1. Simpan Grad-CAM Overlay murni (tanpa bounding box)
         overlay_img = result.get("overlay")
         if overlay_img is None and "heatmap" in result:
             overlay_img = overlay_heatmap(result["image"], result["heatmap"])
@@ -324,7 +361,7 @@ class DentalDetector:
         )
         saved["visualization"] = path_gradcam
 
-        # 2. Simpan Grad-CAM Heatmap murni (Gambar 4)
+        # 2. Simpan Grad-CAM Heatmap murni
         pure_hm_img = result.get("pure_heatmap")
         if pure_hm_img is None and "heatmap" in result:
             pure_hm_img = create_pure_heatmap(result["heatmap"])
@@ -369,7 +406,7 @@ class DentalDetector:
             )
             saved["comparison_grid"] = path
 
-        # 4. Simpan citra anotasi deteksi (bounding box saja, Gambar 2)
+        # 4. Simpan citra anotasi deteksi (semua bounding box)
         if len(result["detections"]) > 0:
             det_img = draw_detections(
                 result["image"],
@@ -377,7 +414,6 @@ class DentalDetector:
                 class_names=self.class_names,
             )
         else:
-            # Jika tidak ada deteksi, gunakan citra asli
             det_img = result["image"]
 
         # Simpan kedua format nama (plural dan singular) untuk kompatibilitas penuh
@@ -390,6 +426,30 @@ class DentalDetector:
             output_dir / f"{prefix}_detection.jpg",
         )
         saved["detections"] = path
+
+        # 5. Simpan citra per-kelas untuk dropdown filter
+        if "class_views" in result:
+            for cls_id, cview in result["class_views"].items():
+                save_visualization(
+                    cview["detection_image"],
+                    output_dir / f"{prefix}_detections_class_{cls_id}.jpg",
+                )
+                save_visualization(
+                    cview["overlay"],
+                    output_dir / f"{prefix}_gradcam_overlay_class_{cls_id}.jpg",
+                )
+                save_visualization(
+                    cview["pure_heatmap"],
+                    output_dir / f"{prefix}_gradcam_heatmap_class_{cls_id}.jpg",
+                )
+
+        # 6. Simpan info metadata kelas terdeteksi (info.json)
+        info_data = {
+            "num_detections": int(len(result.get("detections", []))),
+            "detected_classes": result.get("detected_classes_info", []),
+        }
+        with open(output_dir / "info.json", "w", encoding="utf-8") as f:
+            json.dump(info_data, f, indent=2, ensure_ascii=False)
 
         return saved
 

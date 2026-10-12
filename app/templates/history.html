@@ -7,7 +7,6 @@
         <!-- Header -->
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xl); flex-wrap: wrap; gap: var(--space-md); padding-bottom: var(--space-md); border-bottom: 1px solid var(--border-subtle);">
             <div>
-                <span class="badge badge-clinical" style="margin-bottom: 4px;">Arsip Klinis</span>
                 <h1>Riwayat Pemeriksaan Radiografik</h1>
                 <p style="color: var(--text-secondary); margin: 0;">
                     Daftar rekam log inferensi citra panoramik yang tersimpan di sistem.
@@ -129,7 +128,7 @@
                                         {% endif %}
                                     {% endfor %}
                                 {% else %}
-                                    <span class="badge" style="background-color: var(--status-success-bg); color: var(--status-success); border-color: #a7f3d0;">Normal</span>
+                                    <span class="badge badge-normal">Normal</span>
                                 {% endif %}
                             </div>
                         </td>
