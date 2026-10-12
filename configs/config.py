@@ -74,7 +74,7 @@ VAL_RATIO = 0.15
 TEST_RATIO = 0.15
 
 # ----- Backbone Variants -----
-AVAILABLE_BACKBONES = ["resnet18", "resnet34", "resnet50", "resnet101", "resnet152"]
+AVAILABLE_BACKBONES = ["resnet50"]
 DEFAULT_BACKBONE = "resnet50"
 
 # ----- Evaluation -----

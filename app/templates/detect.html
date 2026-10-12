@@ -50,21 +50,21 @@
                         </p>
                     </div>
 
-                    <div style="display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;">
+                    <div style="display: flex; align-items: flex-end; gap: var(--space-md); flex-wrap: wrap;">
                         <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <label for="backboneSelect" style="font-size: 0.85rem; font-weight: 500; color: var(--text-secondary);">
-                                Arsitektur Backbone:
-                            </label>
-                            <select id="backboneSelect" name="backbone" class="form-control" style="padding: 9px 12px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); font-size: 0.88rem; font-weight: 500; min-width: 170px; cursor: pointer;">
-                                <option value="resnet50" selected>RESNET50 (Default)</option>
-                                <option value="resnet18">RESNET18</option>
-                                <option value="resnet34">RESNET34</option>
-                                <option value="resnet101">RESNET101</option>
-                                <option value="resnet152">RESNET152</option>
-                            </select>
+                            <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-secondary);">
+                                Arsitektur Model:
+                            </span>
+                            <div class="badge badge-clinical" style="font-size: 0.88rem; height: 44px; padding: 0 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; border-radius: var(--radius-md); box-sizing: border-box;">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                                </svg>
+                                <span>YOLOv8 + ResNet-50 ({{ total_classes }} Kelas)</span>
+                            </div>
+                            <input type="hidden" name="backbone" value="resnet50">
                         </div>
 
-                        <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                        <button type="submit" class="btn btn-primary" id="submitBtn" style="height: 44px; display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box;">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <circle cx="11" cy="11" r="8"/>
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -190,42 +190,6 @@
         }
     });
 
-    // Inisialisasi daftar varian backbone dari server
-    (function loadAvailableBackbones() {
-        const select = document.getElementById('backboneSelect');
-        if (!select) return;
 
-        fetch("{{ url_for('detection.get_available_backbones') }}")
-            .then(response => {
-                if (!response.ok) throw new Error("Gagal mengambil status checkpoint");
-                return response.json();
-            })
-            .then(data => {
-                if (data.success && Array.isArray(data.backbones)) {
-                    const currentSelection = select.value || data.default_backbone || "resnet50";
-                    select.innerHTML = "";
-
-                    data.backbones.forEach(item => {
-                        const option = document.createElement("option");
-                        option.value = item.name;
-                        const labelName = item.name.toUpperCase();
-
-                        if (item.available) {
-                            option.textContent = `${labelName} (${item.num_classes} Kelas)`;
-                            if (item.name === currentSelection) {
-                                option.selected = true;
-                            }
-                        } else {
-                            option.textContent = `${labelName} (belum tersedia)`;
-                            option.disabled = true;
-                        }
-                        select.appendChild(option);
-                    });
-                }
-            })
-            .catch(err => {
-                console.warn("[DentAI] Gagal memperbarui status backbone:", err);
-            });
-    })();
 </script>
 {% endblock %}
