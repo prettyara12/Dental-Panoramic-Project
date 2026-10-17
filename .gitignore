@@ -41,6 +41,7 @@ model/results/
 
 # ----- Uploads & Temporary -----
 app/static/uploads/
+scratch/
 *.tmp
 *.log
 

@@ -4,7 +4,12 @@
 # Menyimpan deskripsi radiografis, kategori, dan path citra referensi
 # ============================================================
 
-from typing import Dict, Any, List
+import logging
+from pathlib import Path
+from typing import Dict, Any, List, Optional
+from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 CLASS_CATALOG_DATA: Dict[str, Dict[str, Any]] = {
     "abutment": {
@@ -289,6 +294,128 @@ CLASS_CATALOG_DATA: Dict[str, Dict[str, Any]] = {
 }
 
 
+# Pemetaan 31 folder kelas di assets/images ke slug unik kelas
+FOLDER_TO_SLUG: Dict[str, str] = {
+    "00_Caries": "caries",
+    "01_Crown": "crown",
+    "02_Filling": "filling",
+    "03_Implant": "implant",
+    "04_Malaligned": "malaligned",
+    "05_Mandibular_Canal": "mandibular_canal",
+    "06_Missing_teeth": "missing_teeth",
+    "07_Periapical_lesion": "periapical_lesion",
+    "08_Retained_root": "retained_root",
+    "09_Root_Canal_Treatment": "root_canal_treatment",
+    "10_Root_Piece": "root_piece",
+    "11_impacted_tooth": "impacted_tooth",
+    "12_maxillary_sinus": "maxillary_sinus",
+    "13_Bone_Loss": "bone_loss",
+    "14_Fracture_teeth": "fracture_teeth",
+    "15_Permanent_Teeth": "permanent_teeth",
+    "16_Supra_Eruption": "supra_eruption",
+    "17_TAD": "tad",
+    "18_abutment": "abutment",
+    "19_attrition": "attrition",
+    "20_bone_defect": "bone_defect",
+    "21_gingival_former": "gingival_former",
+    "22_metal_band": "metal_band",
+    "23_orthodontic_brackets": "orthodontic_brackets",
+    "24_permanent_retainer": "permanent_retainer",
+    "25_post_-_core": "post_core",
+    "26_plating": "plating",
+    "27_wire": "wire",
+    "28_Cyst": "cyst",
+    "29_Root_resorption": "root_resorption",
+    "30_Primary_teeth": "primary_teeth",
+}
+
+_CATALOG_SYNCED: bool = False
+
+
+def sync_class_catalog_images(force: bool = False) -> int:
+    """
+    Sinkronisasi citra referensi 31 kelas dari direktori assets/images ke
+    app/static/images/classes/{slug}.png dan thumbnails/{slug}.webp.
+
+    Mendukung format gambar sumber fleksibel (.png, .jpg, .jpeg, .webp).
+    Secara otomatis memperbarui jika berkas target belum ada, force=True, atau
+    jika berkas sumber di assets/images memiliki timestamp (mtime) yang lebih baru.
+
+    Returns:
+        int: Jumlah citra kelas yang berhasil diperbarui/disinkronkan.
+    """
+    project_root = Path(__file__).resolve().parent.parent.parent
+    assets_dir = project_root / "assets" / "images"
+    if not assets_dir.is_dir():
+        return 0
+
+    dest_classes_dir = Path(__file__).resolve().parent.parent / "static" / "images" / "classes"
+    dest_thumbs_dir = dest_classes_dir / "thumbnails"
+    dest_classes_dir.mkdir(parents=True, exist_ok=True)
+    dest_thumbs_dir.mkdir(parents=True, exist_ok=True)
+
+    updated_count = 0
+    valid_exts = (".png", ".jpg", ".jpeg", ".webp")
+
+    for folder, slug in FOLDER_TO_SLUG.items():
+        folder_path = assets_dir / folder
+        if not folder_path.is_dir():
+            continue
+
+        # Prioritaskan format .png sesuai pembaruan terbaru, lalu fallback ke .jpg/.jpeg/.webp
+        src_path: Optional[Path] = None
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            candidate = folder_path / f"{folder}_1{ext}"
+            if candidate.is_file():
+                src_path = candidate
+                break
+
+        if not src_path:
+            candidates = sorted([
+                f for f in folder_path.iterdir()
+                if f.is_file() and f.suffix.lower() in valid_exts
+            ])
+            if candidates:
+                src_path = candidates[0]
+
+        if not src_path:
+            continue
+
+        target_png = dest_classes_dir / f"{slug}.png"
+        target_webp = dest_thumbs_dir / f"{slug}.webp"
+
+        src_mtime = src_path.stat().st_mtime
+        needs_update = (
+            force
+            or not target_png.exists()
+            or not target_webp.exists()
+            or src_mtime > target_png.stat().st_mtime
+            or src_mtime > target_webp.stat().st_mtime
+        )
+
+        if needs_update:
+            try:
+                with Image.open(src_path) as im:
+                    if im.mode != "RGB":
+                        im = im.convert("RGB")
+
+                    # 1. Simpan citra penuh (.png)
+                    im.save(target_png, "PNG", optimize=True)
+
+                    # 2. Simpan thumbnail WebP (lebar 540px, tinggi proporsional)
+                    orig_w, orig_h = im.size
+                    thumb_w = 540
+                    thumb_h = max(1, int(round(orig_h * thumb_w / orig_w)))
+                    thumb_img = im.resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+                    thumb_img.save(target_webp, "WEBP", quality=85)
+
+                updated_count += 1
+            except Exception as e:
+                logger.warning("Gagal menyinkronkan %s: %s", src_path, e)
+
+    return updated_count
+
+
 def get_class_info(class_name: str) -> Dict[str, Any]:
     """
     Mengambil data klinis dan referensi citra untuk satu nama kelas model.
@@ -319,8 +446,17 @@ def get_class_info(class_name: str) -> Dict[str, Any]:
 def get_full_catalog(ordered_class_names: List[str] = None) -> List[Dict[str, Any]]:
     """
     Mengembalikan katalog lengkap dalam bentuk list terurut.
+    Secara otomatis memastikan citra dan thumbnail tersinkronisasi dari assets/images.
     Jika ordered_class_names diberikan, mengurutkan sesuai list tersebut.
     """
+    global _CATALOG_SYNCED
+    if not _CATALOG_SYNCED:
+        try:
+            sync_class_catalog_images()
+        except Exception as e:
+            logger.warning("Gagal melakukan auto-sync class catalog images: %s", e)
+        _CATALOG_SYNCED = True
+
     if ordered_class_names is None:
         from app.services.detection_service import get_available_classes
         ordered_class_names = get_available_classes()
