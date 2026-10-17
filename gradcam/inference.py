@@ -76,19 +76,34 @@ def parse_yolo_labels(
             continue
         try:
             cls_id = int(float(parts[0]))
-            cx, cy, bw, bh = [float(p) for p in parts[1:5]]
+            coords = [float(p) for p in parts[1:]]
 
-            abs_w = bw * w
-            abs_h = bh * h
-            x1 = max(0.0, (cx * w) - (abs_w / 2.0))
-            y1 = max(0.0, (cy * h) - (abs_h / 2.0))
-            x2 = min(float(w), (cx * w) + (abs_w / 2.0))
-            y2 = min(float(h), (cy * h) + (abs_h / 2.0))
+            # 1. Format Standard YOLO Bounding Box: cls_id cx cy bw bh
+            if len(coords) == 4:
+                cx, cy, bw, bh = coords
+                abs_w = bw * w
+                abs_h = bh * h
+                x1 = max(0.0, (cx * w) - (abs_w / 2.0))
+                y1 = max(0.0, (cy * h) - (abs_h / 2.0))
+                x2 = min(float(w), (cx * w) + (abs_w / 2.0))
+                y2 = min(float(h), (cy * h) + (abs_h / 2.0))
 
-            boxes.append({
-                "class_id": cls_id,
-                "bbox": [round(x1, 2), round(y1, 2), round(x2, 2), round(y2, 2)],
-            })
+            # 2. Format YOLO Segmentation Polygon: cls_id x1 y1 x2 y2 ... xn yn
+            elif len(coords) >= 6 and len(coords) % 2 == 0:
+                xs = coords[0::2]
+                ys = coords[1::2]
+                x1 = max(0.0, min(xs) * w)
+                y1 = max(0.0, min(ys) * h)
+                x2 = min(float(w), max(xs) * w)
+                y2 = min(float(h), max(ys) * h)
+            else:
+                continue
+
+            if x2 > x1 and y2 > y1:
+                boxes.append({
+                    "class_id": cls_id,
+                    "bbox": [round(x1, 2), round(y1, 2), round(x2, 2), round(y2, 2)],
+                })
         except (ValueError, IndexError):
             continue
 
@@ -514,6 +529,7 @@ class DentalDetector:
 
         # 6. Simpan info metadata kelas terdeteksi (info.json)
         info_data = {
+            "original_image": result.get("original_image", ""),
             "num_detections": int(len(result.get("detections", []))),
             "detected_classes": result.get("detected_classes_info", []),
             "has_ground_truth": bool(result.get("ground_truth_boxes")),

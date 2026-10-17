@@ -86,7 +86,12 @@
                                 Deteksi Bounding Box
                             </button>
                             <button type="button" class="viewer-tab-btn" id="tabGroundTruth" onclick="switchViewer('ground_truth')" role="tab" aria-selected="false">
-                                Ground Truth
+                                <span>Ground Truth</span>
+                                {% if has_ground_truth and ground_truth_count > 0 %}
+                                <span class="badge" id="tabGtBadge" style="font-size: 0.72rem; padding: 2px 7px; margin-left: 6px; background: rgba(2, 132, 199, 0.15); color: var(--brand-primary); font-weight: 700;">{{ ground_truth_count }}</span>
+                                {% else %}
+                                <span class="badge" id="tabGtBadge" style="font-size: 0.72rem; padding: 2px 7px; margin-left: 6px; display: none; background: rgba(2, 132, 199, 0.15); color: var(--brand-primary); font-weight: 700;"></span>
+                                {% endif %}
                             </button>
                             <button type="button" class="viewer-tab-btn" id="tabGradcam" onclick="switchViewer('gradcam')" role="tab" aria-selected="false">
                                 Visualisasi Grad-CAM
@@ -109,11 +114,11 @@
                     </div>
                 </div>
 
-                <!-- Ground Truth Empty State Container -->
+                <!-- Ground Truth Empty State Container dengan Form Tambah Anotasi Dokter -->
                 <div id="groundTruthEmptyContainer" style="display: none;">
-                    <div class="empty-state" style="padding: var(--space-2xl) var(--space-lg); background: var(--bg-surface); border: 1px dashed var(--border-subtle); border-radius: var(--radius-lg); text-align: center;">
-                        <div class="empty-icon-wrapper" style="background-color: var(--brand-accent-subtle, #e0f2fe); color: var(--brand-accent-text, #0369a1); margin: 0 auto;">
-                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <div class="empty-state" style="padding: var(--space-xl) var(--space-lg); background: var(--bg-surface); border: 1px dashed var(--border-subtle); border-radius: var(--radius-lg); text-align: center; max-width: 680px; margin: 0 auto;">
+                        <div class="empty-icon-wrapper" style="background-color: var(--brand-accent-subtle, #e0f2fe); color: var(--brand-accent-text, #0369a1); margin: 0 auto 12px auto; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                                 <polyline points="14 2 14 8 20 8"></polyline>
                                 <line x1="16" y1="13" x2="8" y2="13"></line>
@@ -121,18 +126,40 @@
                                 <polyline points="10 9 9 9 8 9"></polyline>
                             </svg>
                         </div>
-                        <h3 class="empty-title" style="margin-top: var(--space-sm); font-size: 1.1rem; color: var(--text-primary);">Anotasi Ground Truth Tidak Tersedia</h3>
-                        <p class="empty-desc" style="max-width: 520px; margin: 6px auto var(--space-md); font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5;">
-                            Citra rontgen ini belum dipasangkan dengan berkas label anotasi referensi (.txt YOLO). Anda dapat mengunggah berkas label anotasi saat pemeriksaan baru di formulir Deteksi atau menggunakan citra dari repositori dataset berlabel.
+                        <h3 class="empty-title" style="margin: 0; font-size: 1.15rem; color: var(--text-primary); font-weight: 700;">Anotasi Acuan (Ground Truth) Belum Ada</h3>
+                        <p class="empty-desc" style="max-width: 520px; margin: 8px auto 18px auto; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+                            Citra rontgen ini belum memiliki berkas label anotasi acuan dokter di repositori sistem. Dokter dapat menambahkan berkas anotasi (.txt YOLO) sekarang untuk langsung memunculkan visualisasi Ground Truth dan menyimpannya secara permanen.
                         </p>
-                        <a href="{{ url_for('detection.upload_page') }}" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                <polyline points="17 8 12 3 7 8"></polyline>
-                                <line x1="12" y1="3" x2="12" y2="15"></line>
-                            </svg>
-                            <span>Unggah Citra Baru dengan Label</span>
-                        </a>
+
+                        <!-- Form Tambah Anotasi Dokter -->
+                        <div style="background: var(--bg-card, #ffffff); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-md); text-align: left; box-shadow: var(--shadow-sm);">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                                <span style="font-size: 0.84rem; font-weight: 700; color: var(--brand-primary); display: flex; align-items: center; gap: 6px;">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="17 8 12 3 7 8"></polyline>
+                                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                                    </svg>
+                                    Unggah Berkas Anotasi Dokter (.txt YOLO)
+                                </span>
+                                <span class="badge badge-clinical" style="font-size: 0.7rem;">Auto-Save ke assets/labels</span>
+                            </div>
+
+                            <form id="doctorGtUploadForm" onsubmit="handleDoctorGtUpload(event)" style="display: flex; flex-direction: column; gap: 10px;">
+                                <input type="file" id="doctorGtFileInput" accept=".txt" required style="font-size: 0.82rem; color: var(--text-secondary); padding: 8px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface-subtle); cursor: pointer;">
+
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; flex-wrap: wrap;">
+                                    <span id="doctorGtStatusText" style="font-size: 0.78rem; color: var(--text-muted);">Format: YOLO bounding box atau polygon segmentation (.txt)</span>
+                                    <button type="submit" id="btnDoctorGtSubmit" class="btn btn-primary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 0.82rem;">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="20 6 9 17 4 12"></polyline>
+                                        </svg>
+                                        <span>Terapkan &amp; Simpan Anotasi</span>
+                                    </button>
+                                </div>
+                                <div id="doctorGtErrorAlert" style="display: none; padding: 8px 12px; border-radius: var(--radius-sm); background: #fee2e2; color: #b91c1c; font-size: 0.8rem; margin-top: 4px;"></div>
+                            </form>
+                        </div>
                     </div>
                 </div>
 
@@ -533,6 +560,8 @@
 
     let currentFilter = 'all';
     let currentMode = 'detection';
+    let hasGroundTruth = ("{{ 'true' if has_ground_truth else 'false' }}" === "true");
+    let gtCacheBuster = "";
 
     function onDiseaseFilterChange(selectedClassId) {
         currentFilter = selectedClassId;
@@ -549,7 +578,7 @@
         if (currentFilter === 'all') {
             if (activeImg) {
                 if (currentMode === 'ground_truth') {
-                    activeImg.src = baseUrl + "/result_ground_truth.jpg";
+                    activeImg.src = baseUrl + "/result_ground_truth.jpg" + gtCacheBuster;
                 } else {
                     activeImg.src = baseUrl + "/result_detections.jpg";
                 }
@@ -564,7 +593,7 @@
         } else {
             if (activeImg) {
                 if (currentMode === 'ground_truth') {
-                    activeImg.src = baseUrl + "/result_ground_truth_class_" + currentFilter + ".jpg";
+                    activeImg.src = baseUrl + "/result_ground_truth_class_" + currentFilter + ".jpg" + gtCacheBuster;
                 } else {
                     activeImg.src = baseUrl + "/result_detections_class_" + currentFilter + ".jpg";
                 }
@@ -587,7 +616,6 @@
         const tabComparison = document.getElementById('tabComparison');
         const filterWrapper = document.querySelector('.viewer-filter-wrapper');
         const gtEmptyContainer = document.getElementById('groundTruthEmptyContainer');
-        const hasGroundTruth = {{ 'true' if has_ground_truth else 'false' }};
 
         // Reset tab buttons
         if (tabDetection) {
@@ -725,6 +753,102 @@
             }
         }
         img.alt = "Citra Matriks Komparasi tidak tersedia";
+    }
+
+    function handleDoctorGtUpload(event) {
+        event.preventDefault();
+        const fileInput = document.getElementById('doctorGtFileInput');
+        const statusText = document.getElementById('doctorGtStatusText');
+        const errorAlert = document.getElementById('doctorGtErrorAlert');
+        const submitBtn = document.getElementById('btnDoctorGtSubmit');
+        const gtBadge = document.getElementById('tabGtBadge');
+        const gtEmptyContainer = document.getElementById('groundTruthEmptyContainer');
+        const singleContainer = document.getElementById('singleViewportContainer');
+
+        if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+            if (errorAlert) {
+                errorAlert.textContent = "Silakan pilih berkas anotasi .txt terlebih dahulu.";
+                errorAlert.style.display = "block";
+            }
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('ground_truth_label', fileInput.files[0]);
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span>Menyimpan...</span>';
+        }
+        if (statusText) statusText.textContent = "Mengunggah dan merender visualisasi anotasi Ground Truth...";
+        if (errorAlert) errorAlert.style.display = "none";
+
+        const uploadUrl = "{{ url_for('detection.upload_ground_truth', result_id=result_id) }}";
+
+        fetch(uploadUrl, {
+            method: 'POST',
+            body: formData
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                hasGroundTruth = true;
+                gtCacheBuster = "?t=" + Date.now();
+
+                // Update tab badge count
+                if (gtBadge) {
+                    gtBadge.textContent = data.ground_truth_count || '';
+                    gtBadge.style.display = 'inline-block';
+                }
+
+                // Update disease filter dropdown if new classes are detected in ground truth
+                if (filterSelect && data.ground_truth_classes && Array.isArray(data.ground_truth_classes)) {
+                    data.ground_truth_classes.forEach(cls => {
+                        const exists = Array.from(filterSelect.options).some(opt => opt.value === String(cls.id));
+                        if (!exists) {
+                            const opt = document.createElement('option');
+                            opt.value = String(cls.id);
+                            opt.textContent = cls.name;
+                            filterSelect.appendChild(opt);
+                        }
+                    });
+                }
+
+                // Sembunyikan empty state dan tampilkan single viewport
+                if (gtEmptyContainer) gtEmptyContainer.style.display = 'none';
+                if (singleContainer) singleContainer.style.display = 'block';
+
+                // Alihkan viewer ke mode ground_truth
+                switchViewer('ground_truth');
+
+                if (statusText) statusText.textContent = "Anotasi berhasil diterapkan dan disimpan!";
+            } else {
+                if (errorAlert) {
+                    errorAlert.textContent = data.error || "Gagal menerapkan anotasi Ground Truth.";
+                    errorAlert.style.display = "block";
+                }
+                if (statusText) statusText.textContent = "Format: YOLO bounding box atau polygon segmentation (.txt)";
+            }
+        })
+        .catch(err => {
+            console.error("Doctor GT upload error:", err);
+            if (errorAlert) {
+                errorAlert.textContent = "Terjadi kendala jaringan saat mengunggah berkas label.";
+                errorAlert.style.display = "block";
+            }
+            if (statusText) statusText.textContent = "Format: YOLO bounding box atau polygon segmentation (.txt)";
+        })
+        .finally(() => {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                    <span>Terapkan &amp; Simpan Anotasi</span>
+                `;
+            }
+        });
     }
 
     // ===== Inline Chatbot Handler =====

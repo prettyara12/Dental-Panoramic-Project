@@ -4,6 +4,7 @@
 # ============================================================
 
 import os
+import time
 from pathlib import Path
 
 from flask import (
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from configs.config import (
     UPLOAD_FOLDER, ALLOWED_EXTENSIONS,
     AVAILABLE_BACKBONES, DEFAULT_BACKBONE, CHECKPOINTS_DIR,
+    PROJECT_ROOT,
 )
 
 detection_bp = Blueprint("detection", __name__)
@@ -345,16 +347,33 @@ def result_page(result_id: str):
     db = _get_supabase_service()
     record = db.get_detection_by_id(result_id, user_id=session.get("user_id"))
 
-    if not record:
-        flash("Hasil deteksi tidak ditemukan.", "error")
-        return redirect(url_for("detection.history_page"))
-
     # Baca metadata info kelas dan ground truth jika tersedia
     detected_classes_info = []
     has_ground_truth = False
     ground_truth_count = 0
     results_dir = UPLOAD_FOLDER / "results" / result_id
     info_path = results_dir / "info.json"
+
+    # Fallback jika record tidak ada di database namun file hasil lokal tersedia
+    if not record and info_path.exists():
+        try:
+            with open(info_path, "r", encoding="utf-8") as f:
+                fallback_info = json.load(f)
+            record = {
+                "result_id": result_id,
+                "original_image": fallback_info.get("original_image", ""),
+                "disease_class": [c.get("name") for c in fallback_info.get("detected_classes", [])],
+                "confidence_score": 0.9,
+                "gemini_analysis": "",
+                "created_at": "Baru saja",
+            }
+        except Exception:
+            pass
+
+    if not record:
+        flash("Hasil deteksi tidak ditemukan.", "error")
+        return redirect(url_for("detection.history_page"))
+
     if info_path.exists():
         try:
             with open(info_path, "r", encoding="utf-8") as f:
@@ -394,6 +413,134 @@ def result_page(result_id: str):
         ground_truth_count=ground_truth_count,
     )
 
+
+@detection_bp.route("/upload-ground-truth/<result_id>", methods=["POST"])
+@login_required
+def upload_ground_truth(result_id: str):
+    """
+    Endpoint untuk dokter mengunggah berkas label anotasi Ground Truth (.txt YOLO)
+    secara langsung dari tab Empty State di halaman hasil.
+    Menyimpan label ke assets/labels/, me-render visualisasi Ground Truth,
+    dan mengembalikan status berhasil via JSON.
+    """
+    db = _get_supabase_service()
+    record = db.get_detection_by_id(result_id, user_id=session.get("user_id"))
+
+    results_dir = UPLOAD_FOLDER / "results" / result_id
+    info_path = results_dir / "info.json"
+
+    # Fallback ke info.json lokal jika rekam database belum tersinkron
+    if not record and info_path.exists():
+        try:
+            with open(info_path, "r", encoding="utf-8") as f:
+                finfo = json.load(f)
+            record = {
+                "result_id": result_id,
+                "original_image": finfo.get("original_image", ""),
+            }
+        except Exception:
+            pass
+
+    if not record:
+        return jsonify({"success": False, "error": "Rekam deteksi tidak ditemukan."}), 404
+
+    gt_file = request.files.get("ground_truth_label") or request.files.get("label") or request.files.get("file")
+    if not gt_file or not gt_file.filename:
+        return jsonify({"success": False, "error": "Berkas label .txt tidak ditemukan dalam permintaan."}), 400
+
+    filename = gt_file.filename
+    if not filename.lower().endswith(".txt"):
+        return jsonify({"success": False, "error": "Format berkas harus berupa file teks berformat .txt (YOLO label)."}), 400
+
+    try:
+        content = gt_file.read().decode("utf-8")
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Gagal membaca isi berkas label: {str(e)}"}), 400
+
+    original_image_name = record.get("original_image", "")
+    if not original_image_name and info_path.exists():
+        try:
+            with open(info_path, "r", encoding="utf-8") as f:
+                original_image_name = json.load(f).get("original_image", "")
+        except Exception:
+            pass
+
+    if not original_image_name:
+        return jsonify({"success": False, "error": "Citra asli tidak tercatat dalam rekam medis."}), 400
+
+    # 1. Simpan secara permanen ke assets/labels
+    from app.services.detection_service import save_new_ground_truth_label
+    save_new_ground_truth_label(original_image_name, content)
+
+    # 2. Muat citra asli
+    import cv2
+    img_path = UPLOAD_FOLDER / original_image_name
+    if not img_path.exists():
+        # Fallback cari di assets/images
+        cand = list((PROJECT_ROOT / "assets" / "images").rglob(original_image_name))
+        if cand:
+            img_path = cand[0]
+        else:
+            return jsonify({"success": False, "error": "Berkas citra asli tidak ditemukan pada storage."}), 404
+
+    orig_img = cv2.imread(str(img_path))
+    if orig_img is None:
+        return jsonify({"success": False, "error": "Gagal membaca citra rontgen asli."}), 500
+
+    # 3. Parse label
+    from gradcam.inference import parse_yolo_labels
+    gt_boxes = parse_yolo_labels(content, orig_img.shape[:2])
+    if not gt_boxes:
+        return jsonify({
+            "success": False,
+            "error": "Berkas .txt tidak memuat anotasi YOLO yang valid (pastikan format: 'class_id x y w h' atau poligon)."
+        }), 400
+
+    # 4. Render visualisasi Ground Truth
+    from gradcam.visualize import draw_ground_truth, save_visualization
+    service = _get_detection_service()
+    detector = service.get_detector(DEFAULT_BACKBONE)
+
+    results_dir = UPLOAD_FOLDER / "results" / result_id
+    results_dir.mkdir(parents=True, exist_ok=True)
+
+    gt_all_img = draw_ground_truth(orig_img, gt_boxes, class_names=detector.class_names)
+    save_visualization(gt_all_img, results_dir / "result_ground_truth.jpg")
+
+    # Render per-kelas
+    unique_gt_classes = set(int(b["class_id"]) for b in gt_boxes)
+    for cls_id in unique_gt_classes:
+        gt_cls_img = draw_ground_truth(orig_img, gt_boxes, class_names=detector.class_names, target_class=cls_id)
+        save_visualization(gt_cls_img, results_dir / f"result_ground_truth_class_{cls_id}.jpg")
+
+    # 5. Update info.json
+    info_path = results_dir / "info.json"
+    info_data = {}
+    if info_path.exists():
+        try:
+            with open(info_path, "r", encoding="utf-8") as f:
+                info_data = json.load(f)
+        except Exception:
+            pass
+
+    info_data["has_ground_truth"] = True
+    info_data["ground_truth_count"] = len(gt_boxes)
+    unique_classes_info = []
+    for cls_id in sorted(list(unique_gt_classes)):
+        cname = detector.class_names.get(cls_id, f"Kelas {cls_id}") if isinstance(detector.class_names, dict) else str(cls_id)
+        unique_classes_info.append({"id": cls_id, "name": cname})
+    info_data["ground_truth_classes"] = unique_classes_info
+
+    with open(info_path, "w", encoding="utf-8") as f:
+        json.dump(info_data, f, indent=2, ensure_ascii=False)
+
+    return jsonify({
+        "success": True,
+        "message": "Anotasi Ground Truth berhasil disimpan ke repositori dan diterapkan!",
+        "ground_truth_count": len(gt_boxes),
+        "ground_truth_classes": unique_classes_info,
+        "ground_truth_url": url_for("detection.serve_result_file", filename=f"{result_id}/result_ground_truth.jpg") + f"?t={int(time.time())}",
+    })
 
 
 @detection_bp.route("/history")

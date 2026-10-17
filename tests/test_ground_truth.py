@@ -69,9 +69,44 @@ def test_draw_ground_truth():
     assert isinstance(rendered_single, np.ndarray)
 
 
+def test_resolve_ground_truth_label_auto_search():
+    """Uji resolusi otomatis label Ground Truth dari subdirektori assets/labels."""
+    from app.services.detection_service import resolve_ground_truth_label
+
+    # Uji citra yang ada di dataset assets/images dan assets/labels
+    test_img = "app/static/uploads/00_Caries_1.png"
+    resolved = resolve_ground_truth_label(test_img)
+    assert resolved is not None, "Gagal menemukan 00_Caries_1.txt di assets/labels/00_Caries/"
+    assert resolved.name == "00_Caries_1.txt"
+    assert resolved.is_file()
+
+
+def test_save_new_ground_truth_label(tmp_path=None):
+    """Uji helper penyimpanan label baru oleh dokter."""
+    from app.services.detection_service import save_new_ground_truth_label, resolve_ground_truth_label
+
+    dummy_content = "0 0.5 0.5 0.2 0.3\n"
+    # Simpan untuk citra uji baru
+    saved_path = save_new_ground_truth_label("test_doctor_patient_001.png", dummy_content)
+    try:
+        assert saved_path.is_file()
+        assert saved_path.name == "test_doctor_patient_001.txt"
+
+        # Pastikan resolve_ground_truth_label dapat langsung menemukannya
+        found = resolve_ground_truth_label("uploads/test_doctor_patient_001.png")
+        assert found is not None
+        assert found.resolve() == saved_path.resolve()
+    finally:
+        # Bersihkan file uji
+        if saved_path.exists():
+            saved_path.unlink()
+
+
 if __name__ == "__main__":
     test_parse_yolo_labels_valid()
     test_parse_yolo_labels_empty_or_invalid()
     test_draw_ground_truth()
+    test_resolve_ground_truth_label_auto_search()
+    test_save_new_ground_truth_label()
     print("ALL GROUND TRUTH TESTS PASSED!")
 

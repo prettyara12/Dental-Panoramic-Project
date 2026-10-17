@@ -36,7 +36,10 @@ def resolve_ground_truth_label(
     Cari berkas anotasi Ground Truth (.txt format YOLO):
     1. Cek explicit_label_path jika disediakan.
     2. Cek berkas dengan stem sama di folder yang sama dengan image_path.
-    3. Cari di folder dataset pencarian (GROUND_TRUTH_SEARCH_DIRS).
+    3. Cari di folder dataset pencarian (GROUND_TRUTH_SEARCH_DIRS):
+       - Cek direct child search_dir / f"{stem}.txt"
+       - Cek subdirektori 1-level search_dir / <folder> / f"{stem}.txt" (seperti di assets/labels/)
+       - Fallback rglob jika berada di struktur bertingkat lain.
 
     Returns:
         Path ke file label yang ditemukan, atau None jika tidak ada.
@@ -54,13 +57,62 @@ def resolve_ground_truth_label(
     if sibling.is_file() and sibling.stat().st_size > 0:
         return sibling
 
-    # Cek di direktori dataset standar
+    # Cek di direktori pencarian standar (misal assets/labels dan dataset/labels)
     for search_dir in GROUND_TRUTH_SEARCH_DIRS:
+        if not search_dir.is_dir():
+            continue
+
+        # 1. Direct child
         cand = search_dir / f"{stem}.txt"
         if cand.is_file() and cand.stat().st_size > 0:
             return cand
 
+        # 2. Subfolder 1-level (misal assets/labels/00_Caries/00_Caries_1.txt)
+        cand_sub = list(search_dir.glob(f"*/{stem}.txt"))
+        if cand_sub and cand_sub[0].is_file() and cand_sub[0].stat().st_size > 0:
+            return cand_sub[0]
+
+        # 3. Fallback rglob
+        cand_rglob = list(search_dir.rglob(f"{stem}.txt"))
+        if cand_rglob and cand_rglob[0].is_file() and cand_rglob[0].stat().st_size > 0:
+            return cand_rglob[0]
+
     return None
+
+
+def save_new_ground_truth_label(
+    image_name: str,
+    label_content: Union[str, bytes],
+) -> Path:
+    """
+    Menyimpan berkas label anotasi Ground Truth (.txt YOLO) yang diunggah dokter:
+    - Jika nama citra berawalan nama kelas (misal: 00_Caries_1.png), simpan ke subfolder kelas terkait
+      di assets/labels/<subfolder>/<stem>.txt.
+    - Jika tidak berawalan kelas, simpan langsung di assets/labels/<stem>.txt.
+
+    Returns:
+        Path ke berkas label yang berhasil disimpan secara permanen.
+    """
+    from configs.config import PROJECT_ROOT
+    labels_root = PROJECT_ROOT / "assets" / "labels"
+    labels_root.mkdir(parents=True, exist_ok=True)
+
+    stem = Path(image_name).stem
+    target_dir = labels_root
+
+    # Cek apakah stem cocok dengan subdirektori kelas di assets/labels
+    for sub in labels_root.iterdir():
+        if sub.is_dir() and stem.lower().startswith(sub.name.lower()):
+            target_dir = sub
+            break
+
+    target_path = target_dir / f"{stem}.txt"
+    if isinstance(label_content, bytes):
+        target_path.write_bytes(label_content)
+    else:
+        target_path.write_text(label_content, encoding="utf-8")
+
+    return target_path
 
 
 
@@ -264,6 +316,7 @@ class DetectionService:
                 result = detector.detect(image_path)
 
             inference_time = time.time() - start_time
+            result["original_image"] = Path(image_path).name
 
             # Cari dan parse Ground Truth label jika ada
             resolved_label = resolve_ground_truth_label(image_path, explicit_label_path=label_path)
@@ -279,7 +332,7 @@ class DetectionService:
             output_dir.mkdir(parents=True, exist_ok=True)
 
             saved_files = {}
-            if with_gradcam and "visualization" in result:
+            if "image" in result:
                 saved_files = detector.save_results(
                     result, output_dir, prefix="result"
                 )
