@@ -372,6 +372,90 @@ def save_visualization(
     return str(output_path)
 
 
+def draw_ground_truth(
+    image: np.ndarray,
+    ground_truth_boxes: List[Dict[str, Any]],
+    class_names: Any = None,
+    target_class: Optional[int] = None,
+    line_thickness: int = 2,
+    font_scale: float = 0.55,
+) -> np.ndarray:
+    """
+    Gambar Ground Truth anotasi pada citra rontgen.
+    Menampilkan header 'Ground truth (N)' di bagian atas dan
+    bounding box dengan pill label nama kelas persis seperti format dataset.
+
+    Args:
+        image: Citra (H, W, 3), RGB, uint8.
+        ground_truth_boxes: List dict [{'class_id': int, 'bbox': [x1, y1, x2, y2]}].
+        class_names: Mapping nama kelas (dict atau list).
+        target_class: Jika diisi, hanya gambar kelas tersebut.
+        line_thickness: Ketebalan garis bounding box.
+        font_scale: Ukuran font teks label.
+
+    Returns:
+        Citra RGB (H + banner_height, W, 3), uint8 dengan Ground Truth overlay.
+    """
+    if target_class is not None:
+        filtered_boxes = [b for b in ground_truth_boxes if b.get("class_id") == target_class]
+        target_name = get_class_name(class_names, target_class)
+        title = f"Ground truth - {target_name} ({len(filtered_boxes)})"
+    else:
+        filtered_boxes = list(ground_truth_boxes)
+        title = f"Ground truth ({len(filtered_boxes)})"
+
+    img = image.copy()
+    h, w = img.shape[:2]
+    img_bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+
+    for item in filtered_boxes:
+        cls_id = int(item["class_id"])
+        x1, y1, x2, y2 = [int(v) for v in item["bbox"]]
+        color = get_class_color(cls_id)
+
+        # Gambar bounding box
+        cv2.rectangle(img_bgr, (x1, y1), (x2, y2), color, line_thickness)
+
+        # Label tag nama kelas
+        cls_name = get_class_name(class_names, cls_id)
+        (tw, th), _ = cv2.getTextSize(cls_name, cv2.FONT_HERSHEY_SIMPLEX, font_scale, 1)
+
+        tag_y1 = max(0, y1 - th - 8)
+        tag_y2 = y1 if y1 - th - 8 >= 0 else y1 + th + 8
+        text_y = y1 - 4 if y1 - th - 8 >= 0 else y1 + th + 4
+
+        cv2.rectangle(img_bgr, (x1, tag_y1), (x1 + tw + 6, tag_y2), color, -1)
+        cv2.putText(
+            img_bgr, cls_name,
+            (x1 + 3, text_y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            font_scale,
+            (255, 255, 255),
+            1,
+            cv2.LINE_AA,
+        )
+
+    # Tambahkan banner header putih di atas seperti matplotlib title pada Gambar 1
+    banner_height = 45
+    banner = np.ones((banner_height, w, 3), dtype=np.uint8) * 255
+    (tw, th), _ = cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, 0.75, 2)
+    title_x = max(10, (w - tw) // 2)
+    title_y = (banner_height + th) // 2 - 2
+    cv2.putText(
+        banner, title,
+        (title_x, title_y),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.75,
+        (20, 20, 20),
+        2,
+        cv2.LINE_AA,
+    )
+
+    combined_bgr = np.vstack([banner, img_bgr])
+    return cv2.cvtColor(combined_bgr, cv2.COLOR_BGR2RGB)
+
+
+
 if __name__ == "__main__":
     print("=== Test Visualisasi Grad-CAM ===\n")
 

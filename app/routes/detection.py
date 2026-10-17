@@ -191,13 +191,25 @@ def run_detection():
         flash(str(fnf_err), "error")
         return redirect(url_for("detection.upload_page"))
 
+    # Tangani berkas anotasi Ground Truth opsional jika diunggah pengguna
+    label_path = None
+    gt_file = request.files.get("ground_truth_label") or request.files.get("label")
+    if gt_file and gt_file.filename:
+        lbl_name = secure_filename(gt_file.filename)
+        if lbl_name.lower().endswith(".txt"):
+            temp_lbl_path = UPLOAD_FOLDER / f"gt_{filename}_{lbl_name}"
+            gt_file.save(str(temp_lbl_path))
+            label_path = temp_lbl_path
+
     # Jalankan deteksi
     with_gradcam = request.form.get("gradcam", "true").lower() == "true"
     result = service.run_detection(
         image_path=str(filepath),
         backbone=backbone,
         with_gradcam=with_gradcam,
+        label_path=label_path,
     )
+
 
     # Simpan ke database
     if result["success"]:
@@ -337,8 +349,10 @@ def result_page(result_id: str):
         flash("Hasil deteksi tidak ditemukan.", "error")
         return redirect(url_for("detection.history_page"))
 
-    # Baca metadata info kelas jika tersedia
+    # Baca metadata info kelas dan ground truth jika tersedia
     detected_classes_info = []
+    has_ground_truth = False
+    ground_truth_count = 0
     results_dir = UPLOAD_FOLDER / "results" / result_id
     info_path = results_dir / "info.json"
     if info_path.exists():
@@ -346,8 +360,14 @@ def result_page(result_id: str):
             with open(info_path, "r", encoding="utf-8") as f:
                 info_data = json.load(f)
                 detected_classes_info = info_data.get("detected_classes", [])
+                has_ground_truth = bool(info_data.get("has_ground_truth", False))
+                ground_truth_count = int(info_data.get("ground_truth_count", 0))
         except Exception:
             pass
+
+    # Verifikasi langsung keberadaan berkas fisik result_ground_truth.jpg
+    if (results_dir / "result_ground_truth.jpg").exists():
+        has_ground_truth = True
 
     # Fallback jika record lama belum memiliki info.json
     if not detected_classes_info and record.get("disease_class"):
@@ -370,7 +390,10 @@ def result_page(result_id: str):
         result_id=result_id,
         record=record,
         detected_classes_info=detected_classes_info,
+        has_ground_truth=has_ground_truth,
+        ground_truth_count=ground_truth_count,
     )
+
 
 
 @detection_bp.route("/history")

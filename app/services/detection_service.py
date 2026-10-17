@@ -7,7 +7,8 @@
 import uuid
 import time
 from pathlib import Path
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Union
+
 
 import torch
 import numpy as np
@@ -21,9 +22,46 @@ from configs.config import (
     IMG_SIZE,
     CONFIDENCE_THRESHOLD, NMS_THRESHOLD,
     DEFAULT_BACKBONE, AVAILABLE_BACKBONES,
+    GROUND_TRUTH_SEARCH_DIRS,
 )
-from gradcam.inference import DentalDetector
-from gradcam.visualize import save_visualization
+from gradcam.inference import DentalDetector, parse_yolo_labels
+from gradcam.visualize import save_visualization, get_class_name
+
+
+def resolve_ground_truth_label(
+    image_path: Union[str, Path],
+    explicit_label_path: Optional[Union[str, Path]] = None,
+) -> Optional[Path]:
+    """
+    Cari berkas anotasi Ground Truth (.txt format YOLO):
+    1. Cek explicit_label_path jika disediakan.
+    2. Cek berkas dengan stem sama di folder yang sama dengan image_path.
+    3. Cari di folder dataset pencarian (GROUND_TRUTH_SEARCH_DIRS).
+
+    Returns:
+        Path ke file label yang ditemukan, atau None jika tidak ada.
+    """
+    if explicit_label_path:
+        p = Path(explicit_label_path)
+        if p.is_file() and p.stat().st_size > 0:
+            return p
+
+    img_p = Path(image_path)
+    stem = img_p.stem
+
+    # Cek di folder yang sama dengan citra
+    sibling = img_p.parent / f"{stem}.txt"
+    if sibling.is_file() and sibling.stat().st_size > 0:
+        return sibling
+
+    # Cek di direktori dataset standar
+    for search_dir in GROUND_TRUTH_SEARCH_DIRS:
+        cand = search_dir / f"{stem}.txt"
+        if cand.is_file() and cand.stat().st_size > 0:
+            return cand
+
+    return None
+
 
 
 _CACHED_CLASSES: Optional[List[str]] = None
@@ -182,6 +220,7 @@ class DetectionService:
         backbone: str = DEFAULT_BACKBONE,
         with_gradcam: bool = True,
         target_class: Optional[int] = None,
+        label_path: Optional[Union[str, Path]] = None,
     ) -> Dict[str, Any]:
         """
         Jalankan deteksi pada satu citra.
@@ -191,6 +230,7 @@ class DetectionService:
             backbone: Nama varian backbone model yang digunakan.
             with_gradcam: Sertakan Grad-CAM heatmap explainability.
             target_class: Kelas target Grad-CAM.
+            label_path: Path opsional ke berkas label Ground Truth (.txt YOLO).
 
         Returns:
             Dictionary hasil deteksi dalam format standar sistem.
@@ -224,6 +264,14 @@ class DetectionService:
                 result = detector.detect(image_path)
 
             inference_time = time.time() - start_time
+
+            # Cari dan parse Ground Truth label jika ada
+            resolved_label = resolve_ground_truth_label(image_path, explicit_label_path=label_path)
+            ground_truth_boxes = []
+            if resolved_label:
+                img_shape = result["image"].shape[:2]
+                ground_truth_boxes = parse_yolo_labels(resolved_label, img_shape)
+                result["ground_truth_boxes"] = ground_truth_boxes
 
             # Simpan visualisasi hasil
             result_id = str(uuid.uuid4())[:8]
@@ -265,6 +313,11 @@ class DetectionService:
                         },
                     })
 
+            gt_classes_set = set()
+            if ground_truth_boxes:
+                for b in ground_truth_boxes:
+                    gt_classes_set.add(get_class_name(class_mapping, int(b["class_id"])))
+
             return {
                 "success": True,
                 "result_id": result_id,
@@ -275,7 +328,11 @@ class DetectionService:
                 "saved_files": saved_files,
                 "image_shape": list(result["image"].shape[:2]),
                 "backbone": backbone,
+                "has_ground_truth": bool(ground_truth_boxes),
+                "ground_truth_count": len(ground_truth_boxes),
+                "ground_truth_classes": sorted(list(gt_classes_set)),
             }
+
 
         except Exception as e:
             return {

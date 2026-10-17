@@ -24,12 +24,76 @@ from gradcam.visualize import (
     create_comparison_grid,
     save_visualization,
     get_class_name,
+    draw_ground_truth,
 )
 from configs.config import (
     IMG_SIZE,
     CONFIDENCE_THRESHOLD, NMS_THRESHOLD,
     GRADCAM_ALPHA, GRADCAM_COLORMAP,
 )
+
+
+def parse_yolo_labels(
+    label_input: Union[str, Path, None],
+    image_shape: Tuple[int, int],
+) -> List[Dict[str, Any]]:
+    """
+    Parse berkas atau teks anotasi format YOLO:
+    <class_id> <x_center> <y_center> <width> <height>
+    Semua koordinat normalisasi (0.0 - 1.0) dikonversi ke koordinat piksel citra asli.
+
+    Args:
+        label_input: Path file .txt atau string isi file label.
+        image_shape: (height, width) citra asli dalam piksel.
+
+    Returns:
+        List[Dict[str, Any]]: Daftar bounding box ground truth:
+            [{'class_id': int, 'bbox': [x1, y1, x2, y2]}, ...]
+    """
+    if not label_input:
+        return []
+
+    content = ""
+    if isinstance(label_input, (str, Path)) and Path(str(label_input)).is_file():
+        try:
+            content = Path(str(label_input)).read_text(encoding="utf-8")
+        except Exception:
+            return []
+    elif isinstance(label_input, str):
+        content = label_input
+    else:
+        return []
+
+    h, w = image_shape[:2]
+    boxes = []
+
+    for line in content.strip().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        try:
+            cls_id = int(float(parts[0]))
+            cx, cy, bw, bh = [float(p) for p in parts[1:5]]
+
+            abs_w = bw * w
+            abs_h = bh * h
+            x1 = max(0.0, (cx * w) - (abs_w / 2.0))
+            y1 = max(0.0, (cy * h) - (abs_h / 2.0))
+            x2 = min(float(w), (cx * w) + (abs_w / 2.0))
+            y2 = min(float(h), (cy * h) + (abs_h / 2.0))
+
+            boxes.append({
+                "class_id": cls_id,
+                "bbox": [round(x1, 2), round(y1, 2), round(x2, 2), round(y2, 2)],
+            })
+        except (ValueError, IndexError):
+            continue
+
+    return boxes
+
 
 
 class DentalDetector:
@@ -452,11 +516,42 @@ class DentalDetector:
         info_data = {
             "num_detections": int(len(result.get("detections", []))),
             "detected_classes": result.get("detected_classes_info", []),
+            "has_ground_truth": bool(result.get("ground_truth_boxes")),
+            "ground_truth_count": len(result.get("ground_truth_boxes", [])),
         }
         with open(output_dir / "info.json", "w", encoding="utf-8") as f:
             json.dump(info_data, f, indent=2, ensure_ascii=False)
 
+        # 7. Simpan citra visualisasi Ground Truth jika tersedia
+        gt_boxes = result.get("ground_truth_boxes")
+        if gt_boxes:
+            gt_all_img = draw_ground_truth(
+                result["image"],
+                gt_boxes,
+                class_names=self.class_names,
+            )
+            path_gt = save_visualization(
+                gt_all_img,
+                output_dir / f"{prefix}_ground_truth.jpg",
+            )
+            saved["ground_truth"] = path_gt
+
+            # Simpan Ground Truth per-kelas untuk dropdown filter
+            unique_gt_classes = set(int(b["class_id"]) for b in gt_boxes)
+            for cls_id in unique_gt_classes:
+                gt_cls_img = draw_ground_truth(
+                    result["image"],
+                    gt_boxes,
+                    class_names=self.class_names,
+                    target_class=cls_id,
+                )
+                save_visualization(
+                    gt_cls_img,
+                    output_dir / f"{prefix}_ground_truth_class_{cls_id}.jpg",
+                )
+
         return saved
+
 
     def cleanup(self):
         """Bersihkan resources Grad-CAM."""

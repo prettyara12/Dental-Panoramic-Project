@@ -27,7 +27,19 @@ VAL_LABELS_DIR = SPLITS_DIR / "val" / "labels"
 TEST_IMAGES_DIR = SPLITS_DIR / "test" / "images"
 TEST_LABELS_DIR = SPLITS_DIR / "test" / "labels"
 
+# ----- Ground Truth Label Search Dirs -----
+GROUND_TRUTH_SEARCH_DIRS = [
+    DATASET_ROOT / "labels",
+    RAW_LABELS_DIR,
+    PROCESSED_LABELS_DIR,
+    TEST_LABELS_DIR,
+    VAL_LABELS_DIR,
+    TRAIN_LABELS_DIR,
+    PROJECT_ROOT / "assets" / "labels",
+]
+
 # ----- Model Paths -----
+
 CHECKPOINTS_DIR = PROJECT_ROOT / "model" / "checkpoints"
 CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
 RESULTS_DIR = PROJECT_ROOT / "model" / "results"
