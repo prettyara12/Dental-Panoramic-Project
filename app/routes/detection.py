@@ -483,9 +483,10 @@ def upload_ground_truth(result_id: str):
         else:
             return jsonify({"success": False, "error": "Berkas citra asli tidak ditemukan pada storage."}), 404
 
-    orig_img = cv2.imread(str(img_path))
-    if orig_img is None:
+    orig_img_bgr = cv2.imread(str(img_path))
+    if orig_img_bgr is None:
         return jsonify({"success": False, "error": "Gagal membaca citra rontgen asli."}), 500
+    orig_img = cv2.cvtColor(orig_img_bgr, cv2.COLOR_BGR2RGB)
 
     # 3. Parse label
     from gradcam.inference import parse_yolo_labels
@@ -513,7 +514,7 @@ def upload_ground_truth(result_id: str):
         gt_cls_img = draw_ground_truth(orig_img, gt_boxes, class_names=detector.class_names, target_class=cls_id)
         save_visualization(gt_cls_img, results_dir / f"result_ground_truth_class_{cls_id}.jpg")
 
-    # 5. Update info.json
+    # 5. Muat info.json untuk identifikasi kelas terdeteksi
     info_path = results_dir / "info.json"
     info_data = {}
     if info_path.exists():
@@ -523,6 +524,76 @@ def upload_ground_truth(result_id: str):
         except Exception:
             pass
 
+    # 6. Perbarui grid matriks komparasi menjadi 3-panel [Original | Ground Truth | Deteksi & Grad-CAM]
+    import numpy as np
+    import shutil
+    W = orig_img.shape[1]
+    for comp_path in list(results_dir.glob("result_comparison_*.jpg")):
+        comp_bgr = cv2.imread(str(comp_path))
+        if comp_bgr is None:
+            continue
+        comp_rgb = cv2.cvtColor(comp_bgr, cv2.COLOR_BGR2RGB)
+
+        target_cls = None
+        stem_parts = comp_path.stem.split("result_comparison_")
+        if len(stem_parts) == 2:
+            identifier = stem_parts[1]
+            if identifier.isdigit():
+                idx = int(identifier)
+                det_classes = info_data.get("detected_classes", [])
+                if idx < len(det_classes):
+                    target_cls = det_classes[idx].get("id")
+            else:
+                for det_c in info_data.get("detected_classes", []):
+                    cname_clean = str(det_c.get("name", "")).lower().replace(" ", "_")
+                    if cname_clean == identifier:
+                        target_cls = det_c.get("id")
+                        break
+
+        gt_panel = draw_ground_truth(
+            orig_img,
+            gt_boxes,
+            class_names=detector.class_names,
+            target_class=target_cls,
+            include_banner=False,
+            label_prefix="Ground Truth",
+        )
+
+        if comp_rgb.shape[1] == 2 * W:
+            left_orig = comp_rgb[:, :W]
+            right_det = comp_rgb[:, W:]
+            new_comp = np.concatenate([left_orig, gt_panel, right_det], axis=1)
+            save_visualization(new_comp, comp_path)
+        elif comp_rgb.shape[1] == 3 * W:
+            left_orig = comp_rgb[:, :W]
+            right_det = comp_rgb[:, 2 * W:]
+            new_comp = np.concatenate([left_orig, gt_panel, right_det], axis=1)
+            save_visualization(new_comp, comp_path)
+
+    # Sinkronisasi fallback result_comparison.jpg
+    main_comp_path = results_dir / "result_comparison.jpg"
+    comp_0_path = results_dir / "result_comparison_0.jpg"
+    if comp_0_path.exists():
+        shutil.copyfile(str(comp_0_path), str(main_comp_path))
+    elif main_comp_path.exists():
+        comp_bgr = cv2.imread(str(main_comp_path))
+        if comp_bgr is not None:
+            comp_rgb = cv2.cvtColor(comp_bgr, cv2.COLOR_BGR2RGB)
+            gt_panel = draw_ground_truth(
+                orig_img,
+                gt_boxes,
+                class_names=detector.class_names,
+                target_class=None,
+                include_banner=False,
+                label_prefix="Ground Truth",
+            )
+            if comp_rgb.shape[1] == 2 * W:
+                left_orig = comp_rgb[:, :W]
+                right_det = comp_rgb[:, W:]
+                new_comp = np.concatenate([left_orig, gt_panel, right_det], axis=1)
+                save_visualization(new_comp, main_comp_path)
+
+    # 7. Update info.json
     info_data["has_ground_truth"] = True
     info_data["ground_truth_count"] = len(gt_boxes)
     unique_classes_info = []

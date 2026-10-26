@@ -246,10 +246,14 @@
                                         <span>Komparasi: {{ cls_name }}</span>
                                     </h4>
                                     <p class="gradcam-subcard-desc">
+                                        {% if has_ground_truth %}
+                                        Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Tengah: Ground Truth Anotasi &bull; Kanan: Superimposisi Deteksi &amp; Grad-CAM: {{ cls_name }}
+                                        {% else %}
                                         Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Kanan: Superimposisi Deteksi &amp; Grad-CAM: {{ cls_name }}
+                                        {% endif %}
                                     </p>
                                 </div>
-                                <span class="badge badge-clinical" style="font-size: 0.72rem;">2-Panel Komparasi</span>
+                                <span class="badge badge-clinical" style="font-size: 0.72rem;">{{ '3-Panel Komparasi' if has_ground_truth else '2-Panel Komparasi' }}</span>
                             </div>
                             <div class="darkroom-viewport">
                                 <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_comparison_' + loop.index0|string + '.jpg') }}"
@@ -269,10 +273,14 @@
                                         <span>Komparasi: Normal (Tanpa Patologi Terdeteksi)</span>
                                     </h4>
                                     <p class="gradcam-subcard-desc">
+                                        {% if has_ground_truth %}
+                                        Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Tengah: Ground Truth Anotasi &bull; Kanan: Hasil Inferensi Model
+                                        {% else %}
                                         Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Kanan: Hasil Inferensi Model
+                                        {% endif %}
                                     </p>
                                 </div>
-                                <span class="badge badge-clinical" style="font-size: 0.72rem;">2-Panel Komparasi</span>
+                                <span class="badge badge-clinical" style="font-size: 0.72rem;">{{ '3-Panel Komparasi' if has_ground_truth else '2-Panel Komparasi' }}</span>
                             </div>
                             <div class="darkroom-viewport">
                                 <img src="{{ url_for('detection.serve_result_file', filename=result_id + '/result_comparison.jpg') }}"
@@ -817,6 +825,26 @@
                 // Sembunyikan empty state dan tampilkan single viewport
                 if (gtEmptyContainer) gtEmptyContainer.style.display = 'none';
                 if (singleContainer) singleContainer.style.display = 'block';
+
+                // Perbarui gambar dan teks pada matriks komparasi ke 3-Panel
+                const compContainer = document.getElementById('comparisonViewportContainer');
+                if (compContainer) {
+                    compContainer.querySelectorAll('img').forEach(img => {
+                        const baseSrc = img.src.split('?')[0];
+                        img.src = baseSrc + gtCacheBuster;
+                    });
+                    compContainer.querySelectorAll('.badge-clinical').forEach(b => {
+                        if (b.textContent.includes('2-Panel')) {
+                            b.textContent = '3-Panel Komparasi';
+                        }
+                    });
+                    compContainer.querySelectorAll('.gradcam-subcard-desc').forEach(desc => {
+                        desc.innerHTML = desc.innerHTML.replace(
+                            'Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Kanan:',
+                            'Kiri: Citra Rontgen Panoramik Asli (Original) &bull; Tengah: Ground Truth Anotasi &bull; Kanan:'
+                        );
+                    });
+                }
 
                 // Alihkan viewer ke mode ground_truth
                 switchViewer('ground_truth');

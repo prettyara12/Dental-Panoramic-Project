@@ -14,7 +14,7 @@ import math
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gradcam.inference import parse_yolo_labels
-from gradcam.visualize import draw_ground_truth
+from gradcam.visualize import draw_ground_truth, create_comparison_grid
 
 
 def test_parse_yolo_labels_valid():
@@ -102,11 +102,54 @@ def test_save_new_ground_truth_label(tmp_path=None):
             saved_path.unlink()
 
 
+def test_create_comparison_grid_3_panel():
+    """Uji bahwa jika Ground Truth ada, perbandingan menghasilkan 3 panel [Original | GT | Deteksi & Grad-CAM]."""
+    dummy_img = np.ones((480, 640, 3), dtype=np.uint8) * 100
+    heatmaps = {0: np.ones((480, 640), dtype=np.float32) * 0.5}
+    dets = np.array([[50, 50, 200, 200, 0.95, 0]], dtype=np.float32)
+    gt_boxes = [{"class_id": 0, "bbox": [55, 55, 205, 205]}]
+    class_names = {0: "Caries"}
+
+    grid = create_comparison_grid(
+        dummy_img,
+        heatmaps=heatmaps,
+        detections=dets,
+        ground_truth_boxes=gt_boxes,
+        class_names=class_names,
+    )
+
+    assert grid.shape[0] == 480
+    assert grid.shape[1] == 640 * 3, f"Expected 3-panel width {640 * 3}, got {grid.shape[1]}"
+    assert grid.shape[2] == 3
+
+
+def test_create_comparison_grid_2_panel_fallback():
+    """Uji bahwa jika Ground Truth belum ada, perbandingan jatuh tempo ke 2 panel [Original | Deteksi & Grad-CAM]."""
+    dummy_img = np.ones((480, 640, 3), dtype=np.uint8) * 100
+    heatmaps = {0: np.ones((480, 640), dtype=np.float32) * 0.5}
+    dets = np.array([[50, 50, 200, 200, 0.95, 0]], dtype=np.float32)
+    class_names = {0: "Caries"}
+
+    grid = create_comparison_grid(
+        dummy_img,
+        heatmaps=heatmaps,
+        detections=dets,
+        ground_truth_boxes=None,
+        class_names=class_names,
+    )
+
+    assert grid.shape[0] == 480
+    assert grid.shape[1] == 640 * 2, f"Expected 2-panel width {640 * 2}, got {grid.shape[1]}"
+    assert grid.shape[2] == 3
+
+
 if __name__ == "__main__":
     test_parse_yolo_labels_valid()
     test_parse_yolo_labels_empty_or_invalid()
     test_draw_ground_truth()
     test_resolve_ground_truth_label_auto_search()
     test_save_new_ground_truth_label()
-    print("ALL GROUND TRUTH TESTS PASSED!")
+    test_create_comparison_grid_3_panel()
+    test_create_comparison_grid_2_panel_fallback()
+    print("ALL GROUND TRUTH & 3-PANEL COMPARISON TESTS PASSED!")
 

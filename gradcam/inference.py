@@ -258,6 +258,7 @@ class DentalDetector:
         img_size: int = IMG_SIZE,
         target_class: Optional[int] = None,
         all_classes: bool = True,
+        ground_truth_boxes: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """
         Jalankan deteksi + Grad-CAM pada satu citra.
@@ -380,8 +381,9 @@ class DentalDetector:
 
         result["class_views"] = class_views
         result["detected_classes_info"] = detected_classes_info
+        result["ground_truth_boxes"] = ground_truth_boxes
 
-        # Buat pasangan komparasi 2-panel per penyakit [Original | Deteksi & Grad-CAM: <Penyakit>]
+        # Buat pasangan komparasi 2/3-panel per penyakit [Original | (Ground Truth) | Deteksi & Grad-CAM: <Penyakit>]
         comparison_pairs = []
         for idx, cls in enumerate(unique_classes):
             cview = class_views[cls]
@@ -392,6 +394,7 @@ class DentalDetector:
                 heatmaps={cls: cview["heatmap"]},
                 detections=cls_dets,
                 class_names=self.class_names,
+                ground_truth_boxes=ground_truth_boxes,
             )
             comparison_pairs.append({
                 "index": idx,
@@ -400,6 +403,15 @@ class DentalDetector:
                 "image": pair_grid,
             })
         result["comparison_pairs"] = comparison_pairs
+
+        if len(unique_classes) == 0:
+            result["comparison_grid"] = create_comparison_grid(
+                image=result["image"],
+                heatmaps={},
+                detections=result["detections"],
+                class_names=self.class_names,
+                ground_truth_boxes=ground_truth_boxes,
+            )
 
         return result
 
@@ -456,6 +468,38 @@ class DentalDetector:
                 output_dir / f"{prefix}_gradcam_heatmap.jpg",
             )
             saved["gradcam_heatmap"] = path_hm
+
+        # Refresh comparison grids jika ground_truth_boxes disertakan pada result
+        gt_boxes = result.get("ground_truth_boxes")
+        if gt_boxes and "class_views" in result:
+            comparison_pairs = []
+            for idx, (cls, cview) in enumerate(result["class_views"].items()):
+                cls_mask = result["detections"][:, 5].astype(int) == cls
+                cls_dets = result["detections"][cls_mask]
+                pair_grid = create_comparison_grid(
+                    image=result["image"],
+                    heatmaps={cls: cview["heatmap"]},
+                    detections=cls_dets,
+                    class_names=self.class_names,
+                    ground_truth_boxes=gt_boxes,
+                )
+                comparison_pairs.append({
+                    "index": idx,
+                    "class_id": cls,
+                    "class_name": cview["class_name"],
+                    "image": pair_grid,
+                })
+            result["comparison_pairs"] = comparison_pairs
+            if len(comparison_pairs) > 0:
+                result["comparison_grid"] = comparison_pairs[0]["image"]
+        elif gt_boxes and len(result.get("detections", [])) == 0 and "image" in result:
+            result["comparison_grid"] = create_comparison_grid(
+                image=result["image"],
+                heatmaps={},
+                detections=result["detections"],
+                class_names=self.class_names,
+                ground_truth_boxes=gt_boxes,
+            )
 
         # 3. Simpan grid perbandingan per penyakit dan fallback umum
         if "comparison_pairs" in result:

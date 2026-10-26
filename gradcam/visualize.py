@@ -274,6 +274,7 @@ def create_comparison_grid(
     image: np.ndarray,
     heatmaps: Dict[int, np.ndarray],
     detections: Optional[np.ndarray] = None,
+    ground_truth_boxes: Optional[List[Dict[str, Any]]] = None,
     alpha: float = GRADCAM_ALPHA,
     colormap: str = GRADCAM_COLORMAP,
     class_names: Any = None,
@@ -281,50 +282,73 @@ def create_comparison_grid(
     """
     Buat grid perbandingan Grad-CAM untuk semua kelas.
 
-    Layout: [Original (Murni tanpa bbox) | Class 0 | Class 1 | Class 2]
+    Layout:
+    - Dengan Ground Truth (3-Panel): [Original | Ground Truth: <Kelas> | Deteksi & Grad-CAM: <Kelas>]
+    - Tanpa Ground Truth (2-Panel): [Original | Deteksi & Grad-CAM: <Kelas>]
 
     Args:
         image: Citra asli (H, W, 3), RGB, uint8.
         heatmaps: Dictionary {class_id: heatmap}.
         detections: Deteksi (opsional).
+        ground_truth_boxes: List anotasi ground truth [{'class_id': int, 'bbox': [x1, y1, x2, y2]}].
         alpha: Transparansi overlay.
         colormap: Nama colormap.
         class_names: Nama kelas.
 
     Returns:
-        Grid citra (H, W * (1 + num_classes), 3), RGB, uint8.
+        Grid citra (H, W * num_panels, 3), RGB, uint8.
     """
     panels = []
 
-    # Panel 1: Citra rontgen panoramik asli MURNI tanpa bounding box
+    # Panel 1 (Paling Kiri): Citra rontgen panoramik asli MURNI tanpa bounding box
     original = image.copy()
-
-    # Tambahkan label "Original"
     orig_bgr = cv2.cvtColor(original, cv2.COLOR_RGB2BGR)
     cv2.putText(orig_bgr, "Original", (10, 30),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
     panels.append(cv2.cvtColor(orig_bgr, cv2.COLOR_BGR2RGB))
 
-    # Panel per kelas: Menggabungkan Heatmap Overlay + Bounding Box Deteksi
-    for cls_id in sorted(heatmaps.keys()):
-        hm = heatmaps[cls_id]
-
-        # Saring deteksi khusus hanya untuk kelas ini agar bounding box sesuai dengan kelas panel
-        cls_detections = None
-        if detections is not None and len(detections) > 0:
-            cls_mask = detections[:, 5].astype(int) == cls_id
-            cls_detections = detections[cls_mask]
-
-        vis = create_gradcam_visualization(
-            image, hm,
-            detections=cls_detections,
-            target_class=cls_id,
-            alpha=alpha,
-            colormap=colormap,
+    # Panel 2 (Tengah): Ground Truth Anotasi jika tersedia
+    if ground_truth_boxes is not None and len(ground_truth_boxes) > 0:
+        # Jika heatmaps punya 1 kelas (per-penyakit), filter ground truth untuk kelas tersebut
+        gt_target_cls = list(heatmaps.keys())[0] if len(heatmaps) == 1 else None
+        gt_panel = draw_ground_truth(
+            image,
+            ground_truth_boxes,
             class_names=class_names,
-            label_prefix="Deteksi & Grad-CAM",
+            target_class=gt_target_cls,
+            include_banner=False,
+            label_prefix="Ground Truth",
         )
-        panels.append(vis)
+        panels.append(gt_panel)
+
+    # Panel 3 (Paling Kanan): Deteksi & Grad-CAM per kelas
+    if len(heatmaps) > 0:
+        for cls_id in sorted(heatmaps.keys()):
+            hm = heatmaps[cls_id]
+
+            # Saring deteksi khusus hanya untuk kelas ini agar bounding box sesuai dengan kelas panel
+            cls_detections = None
+            if detections is not None and len(detections) > 0:
+                cls_mask = detections[:, 5].astype(int) == cls_id
+                cls_detections = detections[cls_mask]
+
+            vis = create_gradcam_visualization(
+                image, hm,
+                detections=cls_detections,
+                target_class=cls_id,
+                alpha=alpha,
+                colormap=colormap,
+                class_names=class_names,
+                label_prefix="Deteksi & Grad-CAM",
+            )
+            panels.append(vis)
+    else:
+        # Fallback jika tidak ada deteksi patologi (normal)
+        norm_img = image.copy()
+        norm_bgr = cv2.cvtColor(norm_img, cv2.COLOR_RGB2BGR)
+        cv2.putText(norm_bgr, "Hasil Deteksi: Normal", (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+        panels.append(cv2.cvtColor(norm_bgr, cv2.COLOR_BGR2RGB))
 
     # Resize semua ke ukuran yang sama
     target_h = panels[0].shape[0]
@@ -379,11 +403,13 @@ def draw_ground_truth(
     target_class: Optional[int] = None,
     line_thickness: int = 2,
     font_scale: float = 0.55,
+    include_banner: bool = True,
+    label_prefix: str = "Ground Truth",
 ) -> np.ndarray:
     """
     Gambar Ground Truth anotasi pada citra rontgen.
-    Menampilkan header 'Ground truth (N)' di bagian atas dan
-    bounding box dengan pill label nama kelas persis seperti format dataset.
+    Menampilkan header 'Ground truth (N)' di bagian atas (jika include_banner=True) atau
+    label teks di pojok kiri atas citra (jika include_banner=False).
 
     Args:
         image: Citra (H, W, 3), RGB, uint8.
@@ -392,9 +418,11 @@ def draw_ground_truth(
         target_class: Jika diisi, hanya gambar kelas tersebut.
         line_thickness: Ketebalan garis bounding box.
         font_scale: Ukuran font teks label.
+        include_banner: Tambahkan banner header putih di atas citra.
+        label_prefix: Prefix teks label ketika include_banner=False.
 
     Returns:
-        Citra RGB (H + banner_height, W, 3), uint8 dengan Ground Truth overlay.
+        Citra RGB uint8 dengan Ground Truth overlay.
     """
     if target_class is not None:
         filtered_boxes = [b for b in ground_truth_boxes if b.get("class_id") == target_class]
@@ -434,6 +462,35 @@ def draw_ground_truth(
             1,
             cv2.LINE_AA,
         )
+
+    if not include_banner:
+        if target_class is not None:
+            cls_name = get_class_name(class_names, target_class)
+            cls_name_display = cls_name.title() if isinstance(cls_name, str) else str(cls_name)
+            label = f"{label_prefix}: {cls_name_display}"
+        elif label_prefix:
+            label = label_prefix
+        else:
+            label = None
+
+        if label:
+            txt_scale = 0.8
+            txt_thick = 2
+            while txt_scale > 0.4:
+                text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, txt_scale, txt_thick)[0]
+                if text_size[0] <= img_bgr.shape[1] - 20:
+                    break
+                txt_scale -= 0.05
+            cv2.putText(
+                img_bgr, label,
+                (10, 30),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                txt_scale,
+                (255, 255, 255),
+                txt_thick,
+                cv2.LINE_AA,
+            )
+        return cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
 
     # Tambahkan banner header putih di atas seperti matplotlib title pada Gambar 1
     banner_height = 45

@@ -288,6 +288,37 @@ class TestComparisonGrid:
         assert grid.shape[1] == 640 * 4      # 4 panels
         assert grid.shape[2] == 3
 
+    def test_grid_3_panel_with_ground_truth(self, dummy_image, dummy_detections):
+        """Grid 3-panel [Original | Ground Truth | Deteksi & Grad-CAM]."""
+        heatmaps = {0: np.random.rand(480, 640).astype(np.float32)}
+        gt_boxes = [{"class_id": 0, "bbox": [100, 100, 300, 250]}]
+        grid = create_comparison_grid(
+            dummy_image,
+            heatmaps,
+            dummy_detections,
+            ground_truth_boxes=gt_boxes,
+            class_names={0: "Caries"},
+        )
+
+        assert grid.shape[0] == 480
+        assert grid.shape[1] == 640 * 3      # 3 panels: Original, GT, Deteksi & Grad-CAM
+        assert grid.shape[2] == 3
+
+    def test_grid_2_panel_without_ground_truth(self, dummy_image, dummy_detections):
+        """Grid 2-panel [Original | Deteksi & Grad-CAM] ketika Ground Truth belum ada."""
+        heatmaps = {0: np.random.rand(480, 640).astype(np.float32)}
+        grid = create_comparison_grid(
+            dummy_image,
+            heatmaps,
+            dummy_detections,
+            ground_truth_boxes=None,
+            class_names={0: "Caries"},
+        )
+
+        assert grid.shape[0] == 480
+        assert grid.shape[1] == 640 * 2      # 2 panels: Original, Deteksi & Grad-CAM
+        assert grid.shape[2] == 3
+
 
 class TestSaveVisualization:
     """Test menyimpan visualisasi ke file."""
