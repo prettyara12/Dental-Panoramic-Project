@@ -374,6 +374,7 @@ def result_page(result_id: str):
         flash("Hasil deteksi tidak ditemukan.", "error")
         return redirect(url_for("detection.history_page"))
 
+    ground_truth_classes_info = []
     if info_path.exists():
         try:
             with open(info_path, "r", encoding="utf-8") as f:
@@ -381,12 +382,41 @@ def result_page(result_id: str):
                 detected_classes_info = info_data.get("detected_classes", [])
                 has_ground_truth = bool(info_data.get("has_ground_truth", False))
                 ground_truth_count = int(info_data.get("ground_truth_count", 0))
+                ground_truth_classes_info = info_data.get("ground_truth_classes", [])
         except Exception:
             pass
 
     # Verifikasi langsung keberadaan berkas fisik result_ground_truth.jpg
     if (results_dir / "result_ground_truth.jpg").exists():
         has_ground_truth = True
+
+    # Fallback jika record lama belum memiliki ground_truth_classes di info.json
+    if has_ground_truth and not ground_truth_classes_info:
+        try:
+            service = _get_detection_service()
+            detector = service.get_detector(DEFAULT_BACKBONE)
+            found_gt_ids = []
+            for p in results_dir.glob("result_ground_truth_class_*.jpg"):
+                parts = p.stem.split("result_ground_truth_class_")
+                if len(parts) == 2 and parts[1].isdigit():
+                    found_gt_ids.append(int(parts[1]))
+            if found_gt_ids:
+                for cls_id in sorted(set(found_gt_ids)):
+                    cname = detector.class_names.get(cls_id, f"Kelas {cls_id}") if isinstance(detector.class_names, dict) else str(cls_id)
+                    ground_truth_classes_info.append({"id": cls_id, "name": cname, "count": 1})
+            elif record.get("original_image"):
+                from app.services.detection_service import resolve_ground_truth_label
+                from gradcam.inference import parse_yolo_labels
+                from collections import Counter
+                lbl_path = resolve_ground_truth_label(record["original_image"])
+                if lbl_path:
+                    parsed_boxes = parse_yolo_labels(lbl_path, (640, 640))
+                    gt_counts = Counter(int(b["class_id"]) for b in parsed_boxes)
+                    for cls_id in sorted(gt_counts.keys()):
+                        cname = detector.class_names.get(cls_id, f"Kelas {cls_id}") if isinstance(detector.class_names, dict) else str(cls_id)
+                        ground_truth_classes_info.append({"id": cls_id, "name": cname, "count": gt_counts[cls_id]})
+        except Exception:
+            pass
 
     # Fallback jika record lama belum memiliki info.json
     if not detected_classes_info and record.get("disease_class"):
@@ -409,6 +439,7 @@ def result_page(result_id: str):
         result_id=result_id,
         record=record,
         detected_classes_info=detected_classes_info,
+        ground_truth_classes_info=ground_truth_classes_info,
         has_ground_truth=has_ground_truth,
         ground_truth_count=ground_truth_count,
     )
@@ -596,10 +627,12 @@ def upload_ground_truth(result_id: str):
     # 7. Update info.json
     info_data["has_ground_truth"] = True
     info_data["ground_truth_count"] = len(gt_boxes)
+    from collections import Counter
+    gt_counts = Counter(int(b["class_id"]) for b in gt_boxes)
     unique_classes_info = []
     for cls_id in sorted(list(unique_gt_classes)):
         cname = detector.class_names.get(cls_id, f"Kelas {cls_id}") if isinstance(detector.class_names, dict) else str(cls_id)
-        unique_classes_info.append({"id": cls_id, "name": cname})
+        unique_classes_info.append({"id": cls_id, "name": cname, "count": gt_counts[cls_id]})
     info_data["ground_truth_classes"] = unique_classes_info
 
     with open(info_path, "w", encoding="utf-8") as f:

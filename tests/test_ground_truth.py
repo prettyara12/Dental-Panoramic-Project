@@ -143,6 +143,53 @@ def test_create_comparison_grid_2_panel_fallback():
     assert grid.shape[2] == 3
 
 
+def test_ground_truth_filter_classes_not_in_detections():
+    """Uji bahwa Ground Truth dapat memfilter penyakit yang TIDAK ada dalam deteksi bounding box."""
+    import tempfile, json
+    from gradcam.inference import DentalDetector
+
+    dummy_img = np.ones((480, 640, 3), dtype=np.uint8) * 128
+    # Model hanya mendeteksi class 0 (Caries)
+    detections = np.array([[50, 50, 150, 150, 0.95, 0]], dtype=np.float32)
+    # Tapi Ground Truth memiliki class 0 (Caries) dan class 11 (impacted tooth)
+    gt_boxes = [
+        {"class_id": 0, "bbox": [55, 55, 155, 155]},
+        {"class_id": 11, "bbox": [300, 300, 450, 450]},
+    ]
+    class_names = {0: "Caries", 11: "impacted tooth"}
+
+    # 1. Pastikan per-kelas GT untuk class 11 berhasil digambar
+    gt_cls11 = draw_ground_truth(dummy_img, gt_boxes, class_names=class_names, target_class=11)
+    assert isinstance(gt_cls11, np.ndarray)
+
+    # 2. Mock detector untuk save_results
+    detector = DentalDetector.__new__(DentalDetector)
+    detector.class_names = class_names
+
+    result_dict = {
+        "image": dummy_img,
+        "detections": detections,
+        "detected_classes_info": [{"id": 0, "name": "Caries", "count": 1}],
+        "ground_truth_boxes": gt_boxes,
+    }
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        saved = detector.save_results(result_dict, tmpdir, prefix="result")
+        
+        # File ground truth per-kelas untuk class 11 HARUS tersimpan walau tidak ada di deteksi
+        gt_cls11_file = Path(tmpdir) / "result_ground_truth_class_11.jpg"
+        assert gt_cls11_file.exists(), "Berkas result_ground_truth_class_11.jpg harus dibuat!"
+
+        # info.json harus memuat kedua kelas ground truth
+        with open(Path(tmpdir) / "info.json", "r", encoding="utf-8") as f:
+            info = json.load(f)
+        
+        gt_classes = info.get("ground_truth_classes", [])
+        gt_class_ids = [c["id"] for c in gt_classes]
+        assert 0 in gt_class_ids, "Class 0 harus ada di ground_truth_classes"
+        assert 11 in gt_class_ids, "Class 11 (tidak ada di deteksi) harus tetap ada di ground_truth_classes"
+
+
 if __name__ == "__main__":
     test_parse_yolo_labels_valid()
     test_parse_yolo_labels_empty_or_invalid()
@@ -151,5 +198,6 @@ if __name__ == "__main__":
     test_save_new_ground_truth_label()
     test_create_comparison_grid_3_panel()
     test_create_comparison_grid_2_panel_fallback()
-    print("ALL GROUND TRUTH & 3-PANEL COMPARISON TESTS PASSED!")
+    test_ground_truth_filter_classes_not_in_detections()
+    print("ALL GROUND TRUTH & FILTER TESTS PASSED!")
 

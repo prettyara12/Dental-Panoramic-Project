@@ -566,10 +566,56 @@
     const comparisonContainer = document.getElementById('comparisonViewportContainer');
     const filterSelect = document.getElementById('diseaseFilterSelect');
 
+    let detectedClasses = {{ detected_classes_info | tojson | safe }} || [];
+    let groundTruthClasses = {{ ground_truth_classes_info | tojson | safe }} || [];
     let currentFilter = 'all';
     let currentMode = 'detection';
     let hasGroundTruth = ("{{ 'true' if has_ground_truth else 'false' }}" === "true");
     let gtCacheBuster = "";
+
+    function populateFilterDropdown(mode) {
+        if (!filterSelect) return;
+
+        const previousVal = currentFilter;
+        filterSelect.innerHTML = '';
+
+        if (mode === 'ground_truth') {
+            const totalGt = groundTruthClasses.reduce((acc, c) => acc + (c.count || 1), 0);
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = 'all';
+            defaultOpt.textContent = `Semua Penyakit Ground Truth (${totalGt})`;
+            filterSelect.appendChild(defaultOpt);
+
+            groundTruthClasses.forEach(cls => {
+                const opt = document.createElement('option');
+                opt.value = String(cls.id);
+                opt.textContent = `${cls.name} (${cls.count || 1})`;
+                filterSelect.appendChild(opt);
+            });
+        } else {
+            const totalDet = detectedClasses.reduce((acc, c) => acc + (c.count || 1), 0);
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = 'all';
+            defaultOpt.textContent = `Semua Penyakit (${totalDet})`;
+            filterSelect.appendChild(defaultOpt);
+
+            detectedClasses.forEach(cls => {
+                const opt = document.createElement('option');
+                opt.value = String(cls.id);
+                opt.textContent = `${cls.name} (${cls.count || 1})`;
+                filterSelect.appendChild(opt);
+            });
+        }
+
+        const optionsValues = Array.from(filterSelect.options).map(o => o.value);
+        if (optionsValues.includes(String(previousVal))) {
+            filterSelect.value = String(previousVal);
+            currentFilter = previousVal;
+        } else {
+            filterSelect.value = 'all';
+            currentFilter = 'all';
+        }
+    }
 
     function onDiseaseFilterChange(selectedClassId) {
         currentFilter = selectedClassId;
@@ -657,6 +703,7 @@
             if (gradcamContainer) gradcamContainer.style.display = 'none';
             if (comparisonContainer) comparisonContainer.style.display = 'none';
             if (filterWrapper) filterWrapper.style.display = 'flex';
+            populateFilterDropdown('detection');
             updateViewportImages();
         } else if (mode === 'ground_truth') {
             if (tabGroundTruth) {
@@ -670,6 +717,7 @@
                 if (singleContainer) singleContainer.style.display = 'block';
                 if (gtEmptyContainer) gtEmptyContainer.style.display = 'none';
                 if (filterWrapper) filterWrapper.style.display = 'flex';
+                populateFilterDropdown('ground_truth');
                 updateViewportImages();
             } else {
                 if (singleContainer) singleContainer.style.display = 'none';
@@ -687,6 +735,7 @@
             if (gradcamContainer) gradcamContainer.style.display = 'flex';
             if (comparisonContainer) comparisonContainer.style.display = 'none';
             if (filterWrapper) filterWrapper.style.display = 'flex';
+            populateFilterDropdown('gradcam');
             updateViewportImages();
         } else if (mode === 'comparison') {
             if (tabComparison) {
@@ -809,17 +858,9 @@
                     gtBadge.style.display = 'inline-block';
                 }
 
-                // Update disease filter dropdown if new classes are detected in ground truth
-                if (filterSelect && data.ground_truth_classes && Array.isArray(data.ground_truth_classes)) {
-                    data.ground_truth_classes.forEach(cls => {
-                        const exists = Array.from(filterSelect.options).some(opt => opt.value === String(cls.id));
-                        if (!exists) {
-                            const opt = document.createElement('option');
-                            opt.value = String(cls.id);
-                            opt.textContent = cls.name;
-                            filterSelect.appendChild(opt);
-                        }
-                    });
+                // Update groundTruthClasses array dengan data terbaru dari Ground Truth
+                if (data.ground_truth_classes && Array.isArray(data.ground_truth_classes)) {
+                    groundTruthClasses = data.ground_truth_classes;
                 }
 
                 // Sembunyikan empty state dan tampilkan single viewport
@@ -1072,8 +1113,10 @@
         });
     }
 
-    // ===== Asynchronous Gemini AI Clinical Explanation Loader =====
+    // ===== Inisialisasi Filter dan Asynchronous Gemini AI Clinical Explanation Loader =====
     document.addEventListener('DOMContentLoaded', function() {
+        populateFilterDropdown(currentMode);
+
         const geminiSkeleton = document.getElementById('geminiSkeletonLoader');
         const geminiPanel = document.getElementById('geminiConsultationPanel');
         const geminiText = document.getElementById('geminiTextResult');

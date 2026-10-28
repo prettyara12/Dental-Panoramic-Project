@@ -572,12 +572,26 @@ class DentalDetector:
                 )
 
         # 6. Simpan info metadata kelas terdeteksi (info.json)
+        gt_boxes = result.get("ground_truth_boxes") or []
+        gt_classes_info = []
+        if gt_boxes:
+            from collections import Counter
+            gt_counts = Counter(int(b["class_id"]) for b in gt_boxes)
+            for cls_id in sorted(gt_counts.keys()):
+                cname = get_class_name(self.class_names, cls_id)
+                gt_classes_info.append({
+                    "id": cls_id,
+                    "name": str(cname),
+                    "count": gt_counts[cls_id],
+                })
+
         info_data = {
             "original_image": result.get("original_image", ""),
             "num_detections": int(len(result.get("detections", []))),
             "detected_classes": result.get("detected_classes_info", []),
             "has_ground_truth": bool(result.get("ground_truth_boxes")),
             "ground_truth_count": len(result.get("ground_truth_boxes", [])),
+            "ground_truth_classes": gt_classes_info,
         }
         with open(output_dir / "info.json", "w", encoding="utf-8") as f:
             json.dump(info_data, f, indent=2, ensure_ascii=False)
