@@ -24,6 +24,13 @@ def create_app() -> Flask:
     Returns:
         Configured Flask app instance.
     """
+    # Batasi thread PyTorch CPU untuk menghemat memori container 512MB
+    try:
+        import torch
+        torch.set_num_threads(2)
+    except Exception:
+        pass
+
     app = Flask(
         __name__,
         template_folder="templates",

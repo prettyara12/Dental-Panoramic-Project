@@ -86,17 +86,18 @@ def get_available_backbones():
         }
 
         if exists:
-            try:
-                detector = service.get_detector(name)
+            if name in service.detectors:
+                detector = service.detectors[name]
                 model_names = detector.class_names
                 info["num_classes"] = len(model_names)
                 if isinstance(model_names, dict):
                     info["classes"] = {str(k): v for k, v in model_names.items()}
                 else:
                     info["classes"] = {str(i): v for i, v in enumerate(model_names)}
-            except Exception as e:
-                info["error"] = str(e)
-
+            else:
+                from app.services.class_catalog import CLASS_CATALOG_DATA
+                info["num_classes"] = len(CLASS_CATALOG_DATA)
+                info["classes"] = {str(i): k for i, k in enumerate(CLASS_CATALOG_DATA.keys())}
         backbones_info.append(info)
 
     return jsonify({

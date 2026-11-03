@@ -121,15 +121,9 @@ _CACHED_CLASSES: Optional[List[str]] = None
 
 def get_available_classes() -> List[str]:
     """
-    Mengambil daftar nama seluruh kelas patologi dan kondisi gigi langsung
-    dari atribut model.names checkpoint Ultralytics YOLOv8 yang tersedia.
-
-    Logika:
-    1. Cek cache module-level _CACHED_CLASSES agar tidak me-reload model berulang kali.
-    2. Muat checkpoint DEFAULT_BACKBONE (best_{DEFAULT_BACKBONE}.pt), atau
-       fallback ke best.pt, atau file .pt pertama di CHECKPOINTS_DIR.
-    3. Ekstrak nama kelas dari model.names, urutkan secara alfabetis (case-insensitive).
-    4. Simpan ke cache dan kembalikan list nama kelas.
+    Mengambil daftar nama seluruh kelas patologi dan kondisi gigi
+    langsung dari katalog klinis 31 kelas secara instan dan hemat memori,
+    tanpa memicu pemuatan bobot model YOLO pada saat startup/impor.
 
     Returns:
         List[str]: Daftar nama kelas terurut alfabetis.
@@ -138,31 +132,12 @@ def get_available_classes() -> List[str]:
     if _CACHED_CLASSES is not None:
         return _CACHED_CLASSES
 
-    ckpt_path = CHECKPOINTS_DIR / f"best_{DEFAULT_BACKBONE}.pt"
-    if not ckpt_path.exists():
-        alt_path = CHECKPOINTS_DIR / "best.pt"
-        if alt_path.exists():
-            ckpt_path = alt_path
-        else:
-            pt_files = sorted(list(CHECKPOINTS_DIR.glob("*.pt")))
-            if pt_files:
-                ckpt_path = pt_files[0]
-            else:
-                ckpt_path = None
-
-    if ckpt_path and ckpt_path.exists():
-        try:
-            model = YOLO(str(ckpt_path))
-            raw_names = model.names
-            if isinstance(raw_names, dict):
-                names_list = [str(v).strip() for v in raw_names.values()]
-            else:
-                names_list = [str(v).strip() for v in raw_names]
-
-            _CACHED_CLASSES = sorted(list(set(names_list)), key=lambda s: s.lower())
-            return _CACHED_CLASSES
-        except Exception as e:
-            print(f"[DetectionService] Gagal mengekstrak model.names dari {ckpt_path}: {e}")
+    try:
+        from app.services.class_catalog import CLASS_CATALOG_DATA
+        _CACHED_CLASSES = sorted(list(CLASS_CATALOG_DATA.keys()), key=lambda s: s.lower())
+        return _CACHED_CLASSES
+    except Exception as e:
+        print(f"[DetectionService] Gagal mengambil kelas dari class_catalog: {e}")
 
     _CACHED_CLASSES = []
     return _CACHED_CLASSES

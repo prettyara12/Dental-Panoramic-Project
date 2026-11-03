@@ -24,5 +24,5 @@ COPY . .
 ENV PORT=7860
 EXPOSE 7860
 
-# Run with Gunicorn factory pattern (1 worker with multiple threads to handle PyTorch inference safely)
-CMD ["sh", "-c", "gunicorn \"app:create_app()\" --bind 0.0.0.0:${PORT:-7860} --timeout 180 --workers 1 --threads 4"]
+# Run with Gunicorn factory pattern (1 worker with 2 threads to keep RAM usage low for PyTorch CPU)
+CMD ["sh", "-c", "gunicorn \"app:create_app()\" --bind 0.0.0.0:${PORT:-7860} --timeout 180 --workers 1 --threads 2"]
