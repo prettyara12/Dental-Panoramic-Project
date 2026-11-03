@@ -58,3 +58,6 @@ desktop.ini
 gradcam/outputs/
 
 cloudflared.exe
+cloudflared_config.yml
+start_dentai.bat
+
