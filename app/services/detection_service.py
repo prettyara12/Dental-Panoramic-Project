@@ -324,7 +324,7 @@ class DetectionService:
             if resolved_label:
                 img_shape = result["image"].shape[:2]
                 ground_truth_boxes = parse_yolo_labels(resolved_label, img_shape)
-                result["ground_truth_boxes"] = ground_truth_boxes
+            result["ground_truth_boxes"] = ground_truth_boxes
 
             # Simpan visualisasi hasil
             result_id = str(uuid.uuid4())[:8]

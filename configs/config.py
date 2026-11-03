@@ -102,7 +102,11 @@ FLASK_SECRET_KEY = os.getenv("FLASK_SECRET_KEY", "dev-secret-key-change-me")
 FLASK_DEBUG = os.getenv("FLASK_DEBUG", "true").lower() == "true"
 FLASK_HOST = os.getenv("FLASK_HOST", "127.0.0.1")
 FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))
-UPLOAD_FOLDER = PROJECT_ROOT / "app" / "static" / "uploads"
+# Jika berjalan di serverless (misal Vercel dengan read-only filesystem), gunakan /tmp
+if os.getenv("VERCEL") or os.getenv("SERVERLESS"):
+    UPLOAD_FOLDER = Path("/tmp") / "uploads"
+else:
+    UPLOAD_FOLDER = PROJECT_ROOT / "app" / "static" / "uploads"
 MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max upload
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png"}
 

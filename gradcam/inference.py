@@ -381,7 +381,7 @@ class DentalDetector:
 
         result["class_views"] = class_views
         result["detected_classes_info"] = detected_classes_info
-        result["ground_truth_boxes"] = ground_truth_boxes
+        result["ground_truth_boxes"] = ground_truth_boxes if ground_truth_boxes is not None else []
 
         # Buat pasangan komparasi 2/3-panel per penyakit [Original | (Ground Truth) | Deteksi & Grad-CAM: <Penyakit>]
         comparison_pairs = []
@@ -412,6 +412,8 @@ class DentalDetector:
                 class_names=self.class_names,
                 ground_truth_boxes=ground_truth_boxes,
             )
+        elif len(comparison_pairs) > 0:
+            result["comparison_grid"] = comparison_pairs[0]["image"]
 
         return result
 
@@ -585,19 +587,21 @@ class DentalDetector:
                     "count": gt_counts[cls_id],
                 })
 
+        dets = result.get("detections")
+        num_dets = int(len(dets)) if dets is not None else 0
+
         info_data = {
             "original_image": result.get("original_image", ""),
-            "num_detections": int(len(result.get("detections", []))),
+            "num_detections": num_dets,
             "detected_classes": result.get("detected_classes_info", []),
-            "has_ground_truth": bool(result.get("ground_truth_boxes")),
-            "ground_truth_count": len(result.get("ground_truth_boxes", [])),
+            "has_ground_truth": bool(gt_boxes),
+            "ground_truth_count": len(gt_boxes),
             "ground_truth_classes": gt_classes_info,
         }
         with open(output_dir / "info.json", "w", encoding="utf-8") as f:
             json.dump(info_data, f, indent=2, ensure_ascii=False)
 
         # 7. Simpan citra visualisasi Ground Truth jika tersedia
-        gt_boxes = result.get("ground_truth_boxes")
         if gt_boxes:
             gt_all_img = draw_ground_truth(
                 result["image"],

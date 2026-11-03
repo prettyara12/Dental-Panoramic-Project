@@ -294,6 +294,26 @@ def api_explain(result_id: str):
     """
     db = _get_supabase_service()
     record = db.get_detection_by_id(result_id, user_id=session.get("user_id"))
+
+    results_dir = UPLOAD_FOLDER / "results" / result_id
+    info_path = results_dir / "info.json"
+
+    # Fallback ke info.json jika belum tersinkron di basis data
+    if not record and info_path.exists():
+        try:
+            with open(info_path, "r", encoding="utf-8") as f:
+                finfo = json.load(f)
+            record = {
+                "result_id": result_id,
+                "original_image": finfo.get("original_image", ""),
+                "disease_class": [c.get("name") for c in finfo.get("detected_classes", [])],
+                "confidence_score": 0.9,
+                "gemini_analysis": finfo.get("gemini_analysis", ""),
+                "bounding_box": [],
+            }
+        except Exception:
+            pass
+
     if not record:
         return jsonify({"success": False, "error": "Rekam pemeriksaan tidak ditemukan."}), 404
 
@@ -324,6 +344,15 @@ def api_explain(result_id: str):
     if explanation.get("success"):
         text = explanation.get("response", "")
         db.update_gemini_analysis(result_id, text, user_id=session.get("user_id"))
+        if info_path.exists():
+            try:
+                with open(info_path, "r", encoding="utf-8") as f:
+                    idata = json.load(f)
+                idata["gemini_analysis"] = text
+                with open(info_path, "w", encoding="utf-8") as f:
+                    json.dump(idata, f, indent=2, ensure_ascii=False)
+            except Exception:
+                pass
         import markdown
         html = markdown.markdown(text, extensions=["extra", "nl2br"])
         return jsonify({
@@ -433,6 +462,16 @@ def result_page(result_id: str):
                     "name": str(cname),
                     "count": 1,
                 })
+
+    # Pastikan record['disease_class'] selalu list, bukan string atau JSON string
+    if record and "disease_class" in record:
+        if isinstance(record["disease_class"], str):
+            try:
+                record["disease_class"] = json.loads(record["disease_class"])
+            except Exception:
+                record["disease_class"] = [record["disease_class"]]
+        elif not isinstance(record["disease_class"], list):
+            record["disease_class"] = [record["disease_class"]] if record["disease_class"] else []
 
     return render_template(
         "result.html",

@@ -39,14 +39,14 @@
             <div class="metric-card">
                 <div class="metric-label">Tingkat Keyakinan Tertinggi</div>
                 <div class="metric-value">
-                    {{ (record.confidence_score * 100)|round(1) if record.confidence_score else 0 }}%
+                    {{ ((record.confidence_score|float) * 100)|round(1) if record.confidence_score else 0 }}%
                 </div>
                 <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Max Detection Score</p>
             </div>
             <div class="metric-card">
                 <div class="metric-label">Spesimen Citra</div>
                 <div class="metric-value" style="font-size: 1.15rem; word-break: break-all;">
-                    {{ record.original_image.split('/')[-1] if record.original_image else 'Citra Panoramik' }}
+                    {{ record.original_image.replace('\\', '/').split('/')[-1] if record.original_image else 'Citra Panoramik' }}
                 </div>
                 <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Format: {{ record.original_image.split('.')[-1]|upper if record.original_image else 'IMG' }}</p>
             </div>
@@ -311,12 +311,12 @@
                     {% if record.disease_class and record.disease_class|length > 0 %}
                     <div>
                         {% for cls_name in record.disease_class %}
-                            {% if cls_name == 'Dental Caries' %}
+                            {% if cls_name == 'Dental Caries' or 'caries' in cls_name|lower %}
                             <div class="finding-item caries">
                                 <div class="finding-info">
                                     <div style="display: flex; align-items: center; gap: var(--space-xs);">
                                         <span class="badge badge-caries">Karies Gigi</span>
-                                        <h4>Dental Caries</h4>
+                                        <h4>Dental Caries ({{ cls_name }})</h4>
                                     </div>
                                     <p style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: 0;">
                                         Demineralisasi struktur keras gigi (enamel/dentin). Terlihat sebagai area radiolusen (gelap) pada mahkota gigi.
@@ -326,12 +326,12 @@
                                     Status: Teridentifikasi
                                 </div>
                             </div>
-                            {% elif cls_name == 'Periapical Lesion' %}
+                            {% elif cls_name == 'Periapical Lesion' or 'periapical' in cls_name|lower %}
                             <div class="finding-item periapical">
                                 <div class="finding-info">
                                     <div style="display: flex; align-items: center; gap: var(--space-xs);">
                                         <span class="badge badge-periapical">Lesi Periapikal</span>
-                                        <h4>Periapical Lesion</h4>
+                                        <h4>Periapical Lesion ({{ cls_name }})</h4>
                                     </div>
                                     <p style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: 0;">
                                         Inflamasi dan destruksi tulang di sekitar apeks akar gigi akibat infeksi pulpa lanjut.
@@ -341,12 +341,12 @@
                                     Status: Teridentifikasi
                                 </div>
                             </div>
-                            {% elif cls_name == 'Impacted Tooth' %}
+                            {% elif cls_name == 'Impacted Tooth' or 'impact' in cls_name|lower %}
                             <div class="finding-item impacted">
                                 <div class="finding-info">
                                     <div style="display: flex; align-items: center; gap: var(--space-xs);">
                                         <span class="badge badge-impacted">Gigi Impaksi</span>
-                                        <h4>Impacted Tooth</h4>
+                                        <h4>Impacted Tooth ({{ cls_name }})</h4>
                                     </div>
                                     <p style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: 0;">
                                         Gigi terhalang tumbuh normal ke lengkung rahang oleh tulang atau gigi tetangga (umum pada M3).
@@ -453,41 +453,38 @@
                         <div class="suggestion-chips-container" id="suggestionChips">
                             <span class="chips-label">🩺 Topik Telaah Klinis:</span>
                             {% if record.disease_class %}
-                                {% set has_impaction = false %}
-                                {% set has_caries = false %}
-                                {% set has_filling = false %}
-                                {% set has_rct = false %}
+                                {% set ns = namespace(has_impaction=false, has_caries=false, has_filling=false, has_rct=false) %}
                                 {% for cls in record.disease_class %}
                                     {% if 'impact' in cls|lower %}
-                                        {% set has_impaction = true %}
+                                        {% set ns.has_impaction = true %}
                                     {% elif 'caries' in cls|lower %}
-                                        {% set has_caries = true %}
+                                        {% set ns.has_caries = true %}
                                     {% elif 'filling' in cls|lower %}
-                                        {% set has_filling = true %}
+                                        {% set ns.has_filling = true %}
                                     {% elif 'root canal' in cls|lower or 'periapical' in cls|lower %}
-                                        {% set has_rct = true %}
+                                        {% set ns.has_rct = true %}
                                     {% endif %}
                                 {% endfor %}
 
-                                {% if has_impaction %}
+                                {% if ns.has_impaction %}
                                 <button type="button" class="suggestion-chip" onclick="askInlineQuestion('Bagaimana pertimbangan klinis rencana perawatan odontektomi dan estimasi relasi dengan kanalis mandibularis pada gigi impaksi ini?')">
                                     Pertimbangan odontektomi & N. Alveolaris?
                                 </button>
                                 {% endif %}
 
-                                {% if has_caries %}
+                                {% if ns.has_caries %}
                                 <button type="button" class="suggestion-chip" onclick="askInlineQuestion('Bagaimana evaluasi radiologis kedalaman lesi karies ini, apakah mengindikasikan keterlibatan pulpa atau masih dentin?')">
                                     Evaluasi kedalaman karies & pulpa?
                                 </button>
                                 {% endif %}
 
-                                {% if has_filling %}
+                                {% if ns.has_filling %}
                                 <button type="button" class="suggestion-chip" onclick="askInlineQuestion('Apakah ada tanda diskrepansi marginal, overhanging, atau karies sekunder radiolusen di sekitar tumpatan ini?')">
                                     Integritas tumpatan & karies sekunder?
                                 </button>
                                 {% endif %}
 
-                                {% if has_rct %}
+                                {% if ns.has_rct %}
                                 <button type="button" class="suggestion-chip" onclick="askInlineQuestion('Bagaimana diferensial diagnosis untuk radiolusensi periapikal ini (granuloma vs kista radikular) dan evaluasi obturasinya?')">
                                     Diferensial diagnosis lesi periapikal?
                                 </button>
@@ -557,7 +554,26 @@
 {% endblock %}
 
 {% block scripts %}
+<script id="detectedClassesData" type="application/json">
+{{ detected_classes_info | tojson | safe }}
+</script>
+<script id="groundTruthClassesData" type="application/json">
+{{ ground_truth_classes_info | tojson | safe }}
+</script>
 <script>
+    function safeParseJsonElement(id) {
+        const el = document.getElementById(id);
+        if (el && el.textContent.trim()) {
+            try {
+                const parsed = JSON.parse(el.textContent.trim());
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+        return [];
+    }
+
     const imageElement = document.getElementById('activeViewportImage');
     const baseUrl = (imageElement && imageElement.dataset.baseUrl) || '';
     const modeLabel = document.getElementById('viewportModeLabel');
@@ -566,8 +582,8 @@
     const comparisonContainer = document.getElementById('comparisonViewportContainer');
     const filterSelect = document.getElementById('diseaseFilterSelect');
 
-    let detectedClasses = {{ detected_classes_info | tojson | safe }} || [];
-    let groundTruthClasses = {{ ground_truth_classes_info | tojson | safe }} || [];
+    let detectedClasses = safeParseJsonElement('detectedClassesData');
+    let groundTruthClasses = safeParseJsonElement('groundTruthClassesData');
     let currentFilter = 'all';
     let currentMode = 'detection';
     let hasGroundTruth = ("{{ 'true' if has_ground_truth else 'false' }}" === "true");
@@ -930,12 +946,22 @@
         const savedDataEl = document.getElementById('inlineSavedChatData');
         if (savedDataEl && savedDataEl.textContent.trim()) {
             try {
-                inlineChatHistory = JSON.parse(savedDataEl.textContent.trim());
+                let parsed = JSON.parse(savedDataEl.textContent.trim());
+                if (typeof parsed === 'string') {
+                    parsed = JSON.parse(parsed);
+                }
+                if (Array.isArray(parsed)) {
+                    inlineChatHistory = parsed;
+                }
             } catch (e) {
                 console.error('Failed to parse inline saved chat history:', e);
+                inlineChatHistory = [];
             }
         }
-        if (Array.isArray(inlineChatHistory) && inlineChatHistory.length > 0) {
+        if (!Array.isArray(inlineChatHistory)) {
+            inlineChatHistory = [];
+        }
+        if (inlineChatHistory.length > 0) {
             inlineChatHistory.forEach(function(item) {
                 if (item && item.content) {
                     appendInlineMessage(item.role === 'model' ? 'ai' : 'user', item.content);
@@ -961,7 +987,8 @@
 
     function resetInlineChat() {
         if (!confirm('Apakah Dokter yakin ingin mereset seluruh riwayat diskusi untuk rekam ini?')) return;
-        fetch('/chat/reset', {
+        const resetUrl = (chatSectionEl && chatSectionEl.dataset.resetUrl) || '/chat/reset';
+        fetch(resetUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ result_id: currentResultId })
