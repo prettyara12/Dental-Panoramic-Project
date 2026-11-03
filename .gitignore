@@ -32,9 +32,10 @@ dataset/processed/
 dataset/splits/
 
 # ----- Model Checkpoints & Results -----
-model/checkpoints/
+model/checkpoints/*
+!model/checkpoints/best_resnet50.pt
+!model/checkpoints/.gitkeep
 model/results/
-*.pt
 *.pth
 *.onnx
 *.engine
@@ -55,3 +56,5 @@ desktop.ini
 
 # ----- Gradcam outputs -----
 gradcam/outputs/
+
+cloudflared.exe
