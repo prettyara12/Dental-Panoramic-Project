@@ -1,20 +1,29 @@
 # ============================================================
 # app/routes/auth.py
-# Routes untuk fungsionalitas Autentikasi (Sign Up, Sign In, Sign Out)
+# Routes untuk fungsionalitas Autentikasi (Sign Up, Sign In, Sign Out, Profile)
 # ============================================================
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+import os
+import time
 from functools import wraps
+from pathlib import Path
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from werkzeug.utils import secure_filename
 from app.services.supabase_service import SupabaseService
 
 auth_bp = Blueprint("auth", __name__)
 _supabase_service = None
+
+AVATARS_FOLDER = Path("app/static/uploads/avatars")
+ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
 
 def get_supabase_service():
     global _supabase_service
     if _supabase_service is None:
         _supabase_service = SupabaseService()
     return _supabase_service
+
 
 def login_required(f):
     @wraps(f)
@@ -25,17 +34,26 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
-import os
-import time
-from pathlib import Path
-from werkzeug.utils import secure_filename
 
-AVATARS_FOLDER = Path("app/static/uploads/avatars")
-ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+def admin_required(f):
+    """Decorator khusus untuk melindungi endpoint yang hanya boleh diakses Admin."""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if "user_id" not in session:
+            flash("Silakan login sebagai Administrator terlebih dahulu.", "error")
+            return redirect(url_for("auth.login"))
+        if session.get("role") != "admin":
+            flash("Akses ditolak. Halaman ini khusus untuk Administrator.", "error")
+            return redirect(url_for("detection.upload_page"))
+        return f(*args, **kwargs)
+    return decorated_function
+
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if "user_id" in session:
+        if session.get("role") == "admin":
+            return redirect(url_for("admin.dashboard"))
         return redirect(url_for("detection.upload_page"))
         
     if request.method == "POST":
@@ -50,54 +68,79 @@ def login():
         result = db.sign_in(email, password)
         
         if result["success"]:
-            session["user_id"] = result["user"]["id"]
-            session["user_name"] = result["user"]["fullname"]
-            session["avatar_url"] = result["user"].get("avatar_url") or ""
-            flash("Login berhasil!", "success")
+            user = result["user"]
+            session["user_id"] = user["id"]
+            session["user_name"] = user["fullname"]
+            session["user_email"] = user.get("email") or ""
+            session["role"] = user.get("role", "doctor")
+            session["avatar_url"] = user.get("avatar_url") or ""
+
+            if session["role"] == "admin":
+                flash(f"Selamat datang Administrator, {user['fullname']}!", "success")
+                return redirect(url_for("admin.dashboard"))
+
+            flash(f"Login berhasil! Selamat datang, drg. {user['fullname']}.", "success")
             return redirect(url_for("detection.upload_page"))
         else:
             flash(result["message"], "error")
             
     return render_template("login.html")
 
+
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
     if "user_id" in session:
+        if session.get("role") == "admin":
+            return redirect(url_for("admin.dashboard"))
         return redirect(url_for("detection.upload_page"))
         
     if request.method == "POST":
         fullname = (request.form.get("fullname") or "").strip()
         email = (request.form.get("email") or "").strip()
         password = request.form.get("password") or ""
+        str_number = (request.form.get("str_number") or "").strip()
+        clinic_institution = (request.form.get("clinic_institution") or "").strip()
         
         if not fullname or not email or not password:
-            flash("Semua field harus diisi.", "error")
+            flash("Nama lengkap, email, dan kata sandi wajib diisi.", "error")
             return render_template("register.html")
             
         db = get_supabase_service()
-        result = db.sign_up(fullname, email, password)
+        result = db.sign_up(
+            fullname=fullname,
+            email=email,
+            password=password,
+            str_number=str_number,
+            clinic_institution=clinic_institution,
+        )
         
         if result["success"]:
-            flash("Registrasi berhasil! Silakan login.", "success")
+            flash(
+                "Pendaftaran berhasil! Akun Anda sedang menunggu verifikasi & persetujuan (approval) oleh Administrator sebelum dapat digunakan.",
+                "success"
+            )
             return redirect(url_for("auth.login"))
         else:
             flash(result["message"], "error")
             
     return render_template("register.html")
 
+
 @auth_bp.route("/logout")
 def logout():
     session.pop("user_id", None)
     session.pop("user_name", None)
+    session.pop("user_email", None)
+    session.pop("role", None)
     session.pop("avatar_url", None)
-    flash("Anda berhasil logout.", "success")
+    flash("Anda berhasil keluar dari sistem.", "success")
     return redirect(url_for("auth.login"))
 
 
 @auth_bp.route("/profile", methods=["GET", "POST"])
 @login_required
 def profile():
-    """Halaman manajemen profil dokter."""
+    """Halaman manajemen profil pengguna (dokter / admin)."""
     db = get_supabase_service()
     user_id = session.get("user_id")
 
@@ -129,7 +172,7 @@ def profile():
             session["user_name"] = fullname
             if avatar_url:
                 session["avatar_url"] = avatar_url
-            flash("Data profil dokter berhasil diperbarui.", "success")
+            flash("Data profil berhasil diperbarui.", "success")
         else:
             flash(f"Gagal memperbarui profil: {res.get('message', 'Terjadi kesalahan')}", "error")
 
@@ -156,7 +199,7 @@ def profile():
 @auth_bp.route("/profile/password", methods=["POST"])
 @login_required
 def change_password():
-    """Perbarui kata sandi akun dokter."""
+    """Perbarui kata sandi akun pengguna."""
     db = get_supabase_service()
     user_id = session.get("user_id")
 
@@ -183,4 +226,3 @@ def change_password():
         flash(res.get("message", "Gagal memperbarui kata sandi."), "error")
 
     return redirect(url_for("auth.profile"))
-

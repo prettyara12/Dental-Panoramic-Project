@@ -24,7 +24,7 @@ def create_app() -> Flask:
     Returns:
         Configured Flask app instance.
     """
-    # Batasi thread PyTorch CPU untuk menghemat memori container 512MB
+    # Batasi thread PyTorch CPU untuk menghemat memori container
     try:
         import torch
         torch.set_num_threads(2)
@@ -50,11 +50,13 @@ def create_app() -> Flask:
     from app.routes.detection import detection_bp
     from app.routes.chatbot import chatbot_bp
     from app.routes.auth import auth_bp
+    from app.routes.admin import admin_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(detection_bp, url_prefix="/detect")
     app.register_blueprint(chatbot_bp, url_prefix="/chat")
+    app.register_blueprint(admin_bp, url_prefix="/admin")
 
     # Template filters
     @app.template_filter("markdown")

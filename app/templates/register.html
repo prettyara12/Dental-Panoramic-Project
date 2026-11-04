@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 
-{% block title %}DentAI: Registrasi Akun Pengguna{% endblock %}
+{% block title %}DentAI: Registrasi Akun Dokter{% endblock %}
 
 {% block content %}
 <section class="section">
-    <div class="container" style="max-width: 460px;">
+    <div class="container" style="max-width: 500px;">
         <div class="card" style="box-shadow: var(--shadow-md);">
-            <div style="text-align: center; margin-bottom: var(--space-xl);">
+            <div style="text-align: center; margin-bottom: var(--space-lg);">
                 <div class="modal-icon-wrapper" aria-hidden="true" style="margin: 0 auto var(--space-sm);">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -15,32 +15,66 @@
                         <line x1="23" y1="11" x2="17" y2="11"/>
                     </svg>
                 </div>
-                <h1 style="font-size: 1.5rem; margin-bottom: var(--space-2xs);">Buat Akun Baru</h1>
+                <h1 style="font-size: 1.5rem; margin-bottom: var(--space-2xs);">Registrasi Akun Dokter</h1>
                 <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0;">
-                    Registrasi pengguna untuk evaluasi sistem deteksi gigi
+                    Akses platform klinis diagnosis panoramik gigi berbasis AI
                 </p>
+            </div>
+
+            <!-- Informational Banner for Approval Requirement -->
+            <div style="background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.25); border-radius: var(--radius-md); padding: 0.75rem 0.9rem; margin-bottom: var(--space-lg); display: flex; gap: 0.75rem; align-items: flex-start;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                </svg>
+                <div style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45;">
+                    <strong style="color: var(--text-primary); display: block; margin-bottom: 2px;">Verifikasi Keanggotaan Medis</strong>
+                    Sistem ini khusus untuk tenaga medis/dokter gigi. Akun baru yang didaftarkan akan berstatus <em>pending</em> dan wajib disetujui (diapprove) oleh Administrator sebelum dapat login.
+                </div>
             </div>
 
             <form action="{{ url_for('auth.register') }}" method="POST">
                 <div class="form-group">
-                    <label for="fullname" class="form-label">Nama Lengkap</label>
-                    <input type="text" id="fullname" name="fullname" class="form-input" placeholder="drg. Nama Lengkap Anda" autocomplete="name" required>
+                    <label for="fullname" class="form-label">Nama Lengkap & Gelar <span style="color: var(--color-danger, #ef4444);">*</span></label>
+                    <input type="text" id="fullname" name="fullname" class="form-input" placeholder="Contoh: drg. Tiara Pretty, Sp.KG" autocomplete="name" required>
                 </div>
+
                 <div class="form-group">
-                    <label for="email" class="form-label">Alamat Email</label>
-                    <input type="email" id="email" name="email" class="form-input" placeholder="nama@institusi.ac.id" autocomplete="email" required>
+                    <label for="email" class="form-label">Alamat Email Dokter <span style="color: var(--color-danger, #ef4444);">*</span></label>
+                    <input type="email" id="email" name="email" class="form-input" placeholder="nama@klinik.id atau email pribadi" autocomplete="email" required>
                 </div>
+
                 <div class="form-group">
-                    <label for="password" class="form-label">Kata Sandi</label>
-                    <input type="password" id="password" name="password" class="form-input" placeholder="Buat kata sandi aman" autocomplete="new-password" required>
+                    <label for="password" class="form-label">Kata Sandi Akun <span style="color: var(--color-danger, #ef4444);">*</span></label>
+                    <input type="password" id="password" name="password" class="form-input" placeholder="Buat kata sandi minimal 6 karakter" autocomplete="new-password" required minlength="6">
                 </div>
-                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: var(--space-sm);">
-                    <span>Daftarkan Akun</span>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md);">
+                    <div class="form-group" style="margin-bottom: var(--space-md);">
+                        <label for="str_number" class="form-label">Nomor STR / SIP <span style="font-size: 0.75rem; color: var(--text-muted);">(Opsional)</span></label>
+                        <input type="text" id="str_number" name="str_number" class="form-input" placeholder="No. STR / SIP aktif">
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: var(--space-md);">
+                        <label for="clinic_institution" class="form-label">Instansi / Klinik <span style="font-size: 0.75rem; color: var(--text-muted);">(Opsional)</span></label>
+                        <input type="text" id="clinic_institution" name="clinic_institution" class="form-input" placeholder="RSGM / Klinik Gigi">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: var(--space-xs);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px;">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                        <circle cx="8.5" cy="7.5" r="4"/>
+                        <line x1="20" y1="8" x2="20" y2="14"/>
+                        <line x1="23" y1="11" x2="17" y2="11"/>
+                    </svg>
+                    <span>Ajukan Pendaftaran Akun</span>
                 </button>
             </form>
 
             <div style="text-align: center; margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--border-subtle); font-size: 0.88rem; color: var(--text-secondary);">
-                Sudah memiliki akun? <a href="{{ url_for('auth.login') }}" style="font-weight: 600;">Masuk di sini</a>
+                Sudah memiliki akun aktif? <a href="{{ url_for('auth.login') }}" style="font-weight: 600; color: var(--color-primary);">Masuk di sini</a>
             </div>
         </div>
     </div>

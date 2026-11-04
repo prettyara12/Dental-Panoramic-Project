@@ -42,48 +42,78 @@ class SupabaseService:
 
     # ===== Auth Methods =====
 
-    def sign_up(self, fullname: str, email: str, password: str) -> Dict[str, Any]:
-        """Daftar user baru."""
+    def sign_up(
+        self,
+        fullname: str,
+        email: str,
+        password: str,
+        str_number: Optional[str] = None,
+        clinic_institution: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Daftar dokter baru (default role: doctor, status: pending approval)."""
         if not self.is_connected:
-            return {"success": False, "message": "Database not connected"}
+            return {"success": False, "message": "Database tidak terhubung."}
         
         try:
             email_clean = email.strip().lower()
-            # Check if email exists
+            # Cek apakah email sudah terdaftar
             existing = self.client.table("users").select("id").ilike("email", email_clean).execute()
             if existing.data:
-                return {"success": False, "message": "Email already registered"}
+                return {"success": False, "message": "Email sudah terdaftar. Silakan gunakan email lain atau login."}
             
             hashed_pw = generate_password_hash(password)
             user_data = {
                 "fullname": fullname.strip(),
                 "email": email_clean,
-                "password": hashed_pw
+                "password": hashed_pw,
+                "role": "doctor",
+                "status": "pending",
+                "str_number": str_number.strip() if str_number else None,
+                "clinic_institution": clinic_institution.strip() if clinic_institution else None,
             }
             res = self.client.table("users").insert(user_data).execute()
             if res.data:
                 return {"success": True, "user": res.data[0]}
-            return {"success": False, "message": "Failed to create user"}
+            return {"success": False, "message": "Gagal membuat akun dokter."}
         except Exception as e:
             return {"success": False, "message": str(e)}
 
     def sign_in(self, email: str, password: str) -> Dict[str, Any]:
-        """Login user."""
+        """Login user (dokter atau admin)."""
         if not self.is_connected:
-            return {"success": False, "message": "Database not connected"}
+            return {"success": False, "message": "Database tidak terhubung."}
         
         try:
             email_clean = email.strip()
             res = self.client.table("users").select("*").ilike("email", email_clean).limit(1).execute()
             if not res.data:
-                return {"success": False, "message": "Invalid email or password"}
+                return {"success": False, "message": "Email atau password salah."}
             
             user = res.data[0]
-            if check_password_hash(user["password"], password):
-                # Jangan return password hash
-                user.pop("password", None)
-                return {"success": True, "user": user}
-            return {"success": False, "message": "Invalid email or password"}
+            if not check_password_hash(user["password"], password):
+                return {"success": False, "message": "Email atau password salah."}
+
+            user_status = (user.get("status") or "approved").lower()
+            user_role = (user.get("role") or "doctor").lower()
+
+            # Verifikasi status approval untuk dokter
+            if user_role != "admin":
+                if user_status == "pending":
+                    return {
+                        "success": False,
+                        "status": "pending",
+                        "message": "Akun Anda sedang menunggu persetujuan (approval) oleh Administrator sebelum dapat digunakan.",
+                    }
+                elif user_status in ("rejected", "suspended"):
+                    return {
+                        "success": False,
+                        "status": "rejected",
+                        "message": "Akun Anda telah dinonaktifkan atau ditolak oleh Administrator. Silakan hubungi admin.",
+                    }
+
+            # Jangan return password hash
+            user.pop("password", None)
+            return {"success": True, "user": user}
         except Exception as e:
             return {"success": False, "message": str(e)}
 
@@ -154,6 +184,127 @@ class SupabaseService:
             return {"total_examinations": count}
         except Exception:
             return {"total_examinations": 0}
+
+
+    # ===== Admin Doctor Management Methods =====
+
+    def get_all_doctors(
+        self,
+        status_filter: Optional[str] = None,
+        search_query: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Mengambil seluruh data akun dokter (non-admin) dengan filter status & pencarian."""
+        if not self.is_connected:
+            return []
+        try:
+            query = self.client.table("users").select(
+                "id, fullname, email, role, status, str_number, clinic_institution, created_at, updated_at, avatar_url"
+            ).neq("role", "admin").order("created_at", desc=True)
+
+            if status_filter and status_filter.lower() != "all":
+                query = query.eq("status", status_filter.lower().strip())
+
+            res = query.execute()
+            data = res.data or []
+
+            # In-memory search filter jika query pencarian diisi
+            if search_query and search_query.strip():
+                sq = search_query.strip().lower()
+                data = [
+                    u for u in data
+                    if sq in (u.get("fullname") or "").lower()
+                    or sq in (u.get("email") or "").lower()
+                    or sq in (u.get("str_number") or "").lower()
+                    or sq in (u.get("clinic_institution") or "").lower()
+                ]
+
+            return data
+        except Exception as e:
+            print(f"[SupabaseService] get_all_doctors error: {e}")
+            return []
+
+    def get_doctor_stats(self) -> Dict[str, int]:
+        """Ambil rekap kuantitatif status dokter untuk kartu statistik admin."""
+        stats = {"total": 0, "pending": 0, "approved": 0, "rejected": 0}
+        if not self.is_connected:
+            return stats
+        try:
+            res = self.client.table("users").select("status").neq("role", "admin").execute()
+            rows = res.data or []
+            stats["total"] = len(rows)
+            for r in rows:
+                st = (r.get("status") or "approved").lower()
+                if st in stats:
+                    stats[st] += 1
+                elif st == "suspended":
+                    stats["rejected"] += 1
+            return stats
+        except Exception as e:
+            print(f"[SupabaseService] get_doctor_stats error: {e}")
+            return stats
+
+    def approve_doctor(self, user_id: str) -> Dict[str, Any]:
+        """Setujui akun dokter agar aktif dan bisa login."""
+        if not self.is_connected:
+            return {"success": False, "message": "Database tidak terhubung."}
+        try:
+            upd = self.client.table("users").update({
+                "status": "approved",
+                "updated_at": datetime.now().isoformat(),
+            }).eq("id", user_id).execute()
+            if upd.data:
+                return {"success": True, "message": "Akun dokter berhasil disetujui (Approved)."}
+            return {"success": False, "message": "Gagal menyetujui akun dokter."}
+        except Exception as e:
+            return {"success": False, "message": str(e)}
+
+    def reject_doctor(self, user_id: str) -> Dict[str, Any]:
+        """Tolak atau nonaktifkan akun dokter."""
+        if not self.is_connected:
+            return {"success": False, "message": "Database tidak terhubung."}
+        try:
+            upd = self.client.table("users").update({
+                "status": "rejected",
+                "updated_at": datetime.now().isoformat(),
+            }).eq("id", user_id).execute()
+            if upd.data:
+                return {"success": True, "message": "Akun dokter berhasil ditolak / dinonaktifkan."}
+            return {"success": False, "message": "Gagal menonaktifkan akun dokter."}
+        except Exception as e:
+            return {"success": False, "message": str(e)}
+
+    def reset_doctor_password(self, user_id: str, new_password: str) -> Dict[str, Any]:
+        """Reset password akun dokter oleh Admin."""
+        if not self.is_connected:
+            return {"success": False, "message": "Database tidak terhubung."}
+        try:
+            new_hashed = generate_password_hash(new_password)
+            upd = self.client.table("users").update({
+                "password": new_hashed,
+                "updated_at": datetime.now().isoformat(),
+            }).eq("id", user_id).execute()
+            if upd.data:
+                return {"success": True, "message": "Password dokter berhasil direset."}
+            return {"success": False, "message": "Gagal memperbarui password dokter."}
+        except Exception as e:
+            return {"success": False, "message": str(e)}
+
+    def delete_doctor(self, user_id: str) -> Dict[str, Any]:
+        """Hapus akun dokter secara permanen dari sistem."""
+        if not self.is_connected:
+            return {"success": False, "message": "Database tidak terhubung."}
+        try:
+            # Hapus juga riwayat jika ada
+            try:
+                self.client.table("history").delete().eq("user_id", user_id).execute()
+            except Exception:
+                pass
+
+            res = self.client.table("users").delete().eq("id", user_id).execute()
+            return {"success": True, "message": "Akun dokter berhasil dihapus permanen."}
+        except Exception as e:
+            return {"success": False, "message": str(e)}
+
 
     # ===== History Methods =====
 

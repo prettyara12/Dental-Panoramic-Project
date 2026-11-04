@@ -39,11 +39,24 @@
                 <li><a href="{{ url_for('main.index') }}"
                         class="nav-link {% if request.endpoint == 'main.index' %}active{% endif %}">Beranda</a></li>
                 {% if session.get('user_id') %}
-                <li><a href="{{ url_for('detection.upload_page') }}"
-                        class="nav-link {% if request.endpoint and 'detection' in request.endpoint and 'history' not in request.endpoint %}active{% endif %}">Deteksi</a>
-                </li>
-                <li><a href="{{ url_for('chatbot.chat_page') }}"
-                        class="nav-link {% if request.endpoint and 'chatbot' in request.endpoint %}active{% endif %}">Konsultasi Klinis</a></li>
+                    {% if session.get('role') == 'admin' %}
+                    <li>
+                        <a href="{{ url_for('admin.dashboard') }}"
+                           class="nav-link {% if request.endpoint and 'admin' in request.endpoint %}active{% endif %}"
+                           style="color: var(--color-primary); font-weight: 600;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px; vertical-align: -2px;">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            </svg>
+                            Dashboard Admin
+                        </a>
+                    </li>
+                    {% else %}
+                    <li><a href="{{ url_for('detection.upload_page') }}"
+                            class="nav-link {% if request.endpoint and 'detection' in request.endpoint and 'history' not in request.endpoint %}active{% endif %}">Deteksi</a>
+                    </li>
+                    <li><a href="{{ url_for('chatbot.chat_page') }}"
+                            class="nav-link {% if request.endpoint and 'chatbot' in request.endpoint %}active{% endif %}">Konsultasi Klinis</a></li>
+                    {% endif %}
                 <li><a href="{{ url_for('main.about') }}"
                         class="nav-link {% if request.endpoint == 'main.about' %}active{% endif %}">Tentang Riset</a>
                 </li>
@@ -51,10 +64,10 @@
                     <div class="nav-user-dropdown" id="navUserDropdown">
                         <button type="button" class="nav-user-btn" id="navUserBtn" aria-expanded="false" aria-haspopup="true" aria-label="Menu Akun Pengguna">
                             <img src="{{ session.get('avatar_url') if session.get('avatar_url') else url_for('static', filename='images/default_avatar.png') }}"
-                                 alt="Avatar Dokter"
+                                 alt="Avatar"
                                  class="nav-user-avatar"
                                  onerror="this.onerror=null; this.src='/static/images/default_avatar.png';">
-                            <span class="nav-user-name">drg. {{ session.get('user_name', 'Dokter') }}</span>
+                            <span class="nav-user-name">{% if session.get('role') == 'admin' %}Administrator{% else %}drg. {{ session.get('user_name', 'Dokter') }}{% endif %}</span>
                             <svg class="nav-user-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="6 9 12 15 18 9"></polyline>
                             </svg>
@@ -62,9 +75,20 @@
                         <div class="nav-user-menu" id="navUserMenu" role="menu" aria-label="Menu Akun">
                             <div class="nav-user-menu-header">
                                 <p class="nav-user-menu-greeting">Selamat datang,</p>
-                                <p class="nav-user-menu-name">drg. {{ session.get('user_name', 'Dokter') }}</p>
+                                <p class="nav-user-menu-name">{% if session.get('role') == 'admin' %}{{ session.get('user_name', 'Administrator') }}{% else %}drg. {{ session.get('user_name', 'Dokter') }}{% endif %}</p>
+                                {% if session.get('role') == 'admin' %}
+                                <span style="display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 9999px; background: rgba(14, 165, 233, 0.15); color: #0284c7; font-weight: 600; margin-top: 4px;">Role: Admin</span>
+                                {% endif %}
                             </div>
                             <div class="nav-user-menu-divider"></div>
+                            {% if session.get('role') == 'admin' %}
+                            <a href="{{ url_for('admin.dashboard') }}" class="nav-user-menu-item {% if request.endpoint and 'admin' in request.endpoint %}active{% endif %}" role="menuitem">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                                </svg>
+                                <span>Kelola Dokter</span>
+                            </a>
+                            {% endif %}
                             <a href="{{ url_for('auth.profile') }}" class="nav-user-menu-item {% if request.endpoint == 'auth.profile' %}active{% endif %}" role="menuitem">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -72,6 +96,7 @@
                                 </svg>
                                 <span>Profil Akun</span>
                             </a>
+                            {% if session.get('role') != 'admin' %}
                             <a href="{{ url_for('detection.history_page') }}" class="nav-user-menu-item {% if request.endpoint == 'detection.history_page' %}active{% endif %}" role="menuitem">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <circle cx="12" cy="12" r="10"></circle>
@@ -79,6 +104,7 @@
                                 </svg>
                                 <span>Riwayat Pemeriksaan</span>
                             </a>
+                            {% endif %}
                             <div class="nav-user-menu-divider"></div>
                             <button type="button" class="nav-user-menu-item nav-user-menu-logout" onclick="showLogoutModal();" role="menuitem">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
