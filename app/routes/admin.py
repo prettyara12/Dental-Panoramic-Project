@@ -98,3 +98,4 @@ def delete_user(user_id: str):
 
     status_filter = request.args.get("status", "all")
     return redirect(url_for("admin.dashboard", status=status_filter))
+
