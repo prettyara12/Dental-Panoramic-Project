@@ -17,6 +17,10 @@ _supabase_service = None
 AVATARS_FOLDER = Path("app/static/uploads/avatars")
 ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
+STR_DOCS_FOLDER = Path("app/static/uploads/str_documents")
+ALLOWED_STR_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
+MAX_STR_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+
 
 def get_supabase_service():
     global _supabase_service
@@ -98,19 +102,46 @@ def register():
         fullname = (request.form.get("fullname") or "").strip()
         email = (request.form.get("email") or "").strip()
         password = request.form.get("password") or ""
-        str_number = (request.form.get("str_number") or "").strip()
         clinic_institution = (request.form.get("clinic_institution") or "").strip()
         
-        if not fullname or not email or not password:
-            flash("Nama lengkap, email, dan kata sandi wajib diisi.", "error")
+        if not fullname or not email or not password or not clinic_institution:
+            flash("Nama lengkap, email, kata sandi, dan instansi/klinik wajib diisi.", "error")
             return render_template("register.html")
-            
+
+        # Validasi file dokumen STR / SIP
+        str_file = request.files.get("str_document")
+        if not str_file or not str_file.filename:
+            flash("Berkas dokumen STR / SIP wajib diunggah (format PDF, PNG, atau JPG).", "error")
+            return render_template("register.html")
+
+        ext = Path(str_file.filename).suffix.lower()
+        if ext not in ALLOWED_STR_EXTENSIONS:
+            flash("Format file STR/SIP tidak didukung. Harap unggah berkas PDF, PNG, atau JPG.", "error")
+            return render_template("register.html")
+
+        # Validasi ukuran berkas (Maks 5 MB)
+        str_file.seek(0, os.SEEK_END)
+        file_size = str_file.tell()
+        str_file.seek(0)
+        if file_size > MAX_STR_FILE_SIZE:
+            flash("Ukuran file dokumen STR/SIP melebihi batas maksimal 5 MB.", "error")
+            return render_template("register.html")
+
+        # Simpan file STR/SIP
+        STR_DOCS_FOLDER.mkdir(parents=True, exist_ok=True)
+        timestamp = int(time.time())
+        clean_name = secure_filename(str_file.filename) or f"dokumen{ext}"
+        saved_filename = f"str_{timestamp}_{clean_name}"
+        target_path = STR_DOCS_FOLDER / saved_filename
+        str_file.save(str(target_path))
+        str_document_url = f"/static/uploads/str_documents/{saved_filename}"
+
         db = get_supabase_service()
         result = db.sign_up(
             fullname=fullname,
             email=email,
             password=password,
-            str_number=str_number,
+            str_number=str_document_url,
             clinic_institution=clinic_institution,
         )
         

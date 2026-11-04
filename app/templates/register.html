@@ -4,7 +4,7 @@
 
 {% block content %}
 <section class="section">
-    <div class="container" style="max-width: 500px;">
+    <div class="container" style="max-width: 520px;">
         <div class="card" style="box-shadow: var(--shadow-md);">
             <div style="text-align: center; margin-bottom: var(--space-lg);">
                 <div class="modal-icon-wrapper" aria-hidden="true" style="margin: 0 auto var(--space-sm);">
@@ -30,11 +30,11 @@
                 </svg>
                 <div style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45;">
                     <strong style="color: var(--text-primary); display: block; margin-bottom: 2px;">Verifikasi Keanggotaan Medis</strong>
-                    Sistem ini khusus untuk tenaga medis/dokter gigi. Akun baru yang didaftarkan akan berstatus <em>pending</em> dan wajib disetujui (diapprove) oleh Administrator sebelum dapat login.
+                    Sistem ini khusus untuk tenaga medis/dokter gigi. Dokumen STR/SIP Anda akan diverifikasi oleh Administrator sebelum akun disetujui (diapprove).
                 </div>
             </div>
 
-            <form action="{{ url_for('auth.register') }}" method="POST">
+            <form action="{{ url_for('auth.register') }}" method="POST" enctype="multipart/form-data">
                 <div class="form-group">
                     <label for="fullname" class="form-label">Nama Lengkap & Gelar <span style="color: var(--color-danger, #ef4444);">*</span></label>
                     <input type="text" id="fullname" name="fullname" class="form-input" placeholder="Contoh: drg. Tiara Pretty, Sp.KG" autocomplete="name" required>
@@ -50,15 +50,16 @@
                     <input type="password" id="password" name="password" class="form-input" placeholder="Buat kata sandi minimal 6 karakter" autocomplete="new-password" required minlength="6">
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md);">
-                    <div class="form-group" style="margin-bottom: var(--space-md);">
-                        <label for="str_number" class="form-label">Nomor STR / SIP <span style="font-size: 0.75rem; color: var(--text-muted);">(Opsional)</span></label>
-                        <input type="text" id="str_number" name="str_number" class="form-input" placeholder="No. STR / SIP aktif">
-                    </div>
+                <div class="form-group">
+                    <label for="clinic_institution" class="form-label">Instansi / Rumah Sakit / Klinik <span style="color: var(--color-danger, #ef4444);">*</span></label>
+                    <input type="text" id="clinic_institution" name="clinic_institution" class="form-input" placeholder="Contoh: RSGM Unhas / Klinik Gigi Sehat" required>
+                </div>
 
-                    <div class="form-group" style="margin-bottom: var(--space-md);">
-                        <label for="clinic_institution" class="form-label">Instansi / Klinik <span style="font-size: 0.75rem; color: var(--text-muted);">(Opsional)</span></label>
-                        <input type="text" id="clinic_institution" name="clinic_institution" class="form-input" placeholder="RSGM / Klinik Gigi">
+                <div class="form-group" style="margin-bottom: var(--space-lg);">
+                    <label for="str_document" class="form-label">Berkas Dokumen STR / SIP <span style="color: var(--color-danger, #ef4444);">*</span></label>
+                    <input type="file" id="str_document" name="str_document" class="form-input" accept=".pdf,.png,.jpg,.jpeg" required style="padding: 7px 10px;">
+                    <div style="font-size: 0.77rem; color: var(--text-muted); margin-top: 4px; line-height: 1.4;">
+                        Unggah pindaian atau foto kartu STR/SIP asli dokter. Format: <strong>PDF, PNG, JPG, JPEG</strong> (Maks. 5 MB).
                     </div>
                 </div>
 

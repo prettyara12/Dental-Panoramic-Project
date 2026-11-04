@@ -3,6 +3,7 @@
 # Verification test suite for Admin role, access control, and doctor management.
 # ============================================================
 
+import io
 import sys
 import unittest
 from pathlib import Path
@@ -66,8 +67,8 @@ class TestAdminSystem(unittest.TestCase):
                 "email": "tiara@dentai.id",
                 "role": "doctor",
                 "status": "approved",
-                "str_number": "STR-001",
-                "clinic_institution": "RSGM",
+                "str_number": "/static/uploads/str_documents/str_doc1.pdf",
+                "clinic_institution": "RSGM Unhas",
                 "created_at": "2026-05-01T10:00:00",
                 "avatar_url": None,
             },
@@ -77,8 +78,8 @@ class TestAdminSystem(unittest.TestCase):
                 "email": "calon@dentai.id",
                 "role": "doctor",
                 "status": "pending",
-                "str_number": "STR-002",
-                "clinic_institution": "Klinik Pratama",
+                "str_number": "/static/uploads/str_documents/str_doc2.jpg",
+                "clinic_institution": "Klinik Gigi Sehat",
                 "created_at": "2026-05-02T10:00:00",
                 "avatar_url": None,
             }
@@ -97,6 +98,7 @@ class TestAdminSystem(unittest.TestCase):
         self.assertIn("Menunggu Approval", content)
         self.assertIn("Tiara Pretty", content)
         self.assertIn("Calon Dokter", content)
+        self.assertIn("Cek Berkas STR", content)
 
     @patch("app.routes.admin.get_supabase_service")
     def test_admin_approve_doctor(self, mock_get_supabase):
@@ -166,14 +168,59 @@ class TestAdminSystem(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         mock_db.delete_doctor.assert_called_once_with("doc-2")
 
-    def test_register_page_has_medical_fields(self):
-        """Halaman registrasi memiliki input str_number dan clinic_institution serta info verifikasi."""
+    def test_register_page_has_file_upload_and_clinic(self):
+        """Halaman registrasi memiliki input file str_document dan clinic_institution serta info verifikasi."""
         response = self.client.get("/auth/register")
         self.assertEqual(response.status_code, 200)
         content = response.data.decode("utf-8")
-        self.assertIn('name="str_number"', content)
+        self.assertIn('name="str_document"', content)
         self.assertIn('name="clinic_institution"', content)
+        self.assertIn('enctype="multipart/form-data"', content)
         self.assertIn("Verifikasi Keanggotaan Medis", content)
+
+    @patch("app.routes.auth.get_supabase_service")
+    def test_register_requires_file_and_clinic(self, mock_get_supabase):
+        """Pendaftaran tanpa file STR atau klinik harus ditolak."""
+        response = self.client.post(
+            "/auth/register",
+            data={
+                "fullname": "drg. Baru",
+                "email": "baru@dentai.id",
+                "password": "Password123#",
+                "clinic_institution": "",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        content = response.data.decode("utf-8")
+        self.assertIn("wajib diisi", content)
+
+    @patch("app.routes.auth.get_supabase_service")
+    def test_register_with_str_file_succeeds(self, mock_get_supabase):
+        """Pendaftaran dengan file STR valid dan klinik berhasil."""
+        mock_db = MagicMock()
+        mock_db.sign_up.return_value = {
+            "success": True,
+            "user": {"id": "new-user-123", "status": "pending"}
+        }
+        mock_get_supabase.return_value = mock_db
+
+        dummy_file = (io.BytesIO(b"%PDF-1.4 mock pdf content"), "str_dokter.pdf")
+        response = self.client.post(
+            "/auth/register",
+            data={
+                "fullname": "drg. Tiara Pretty",
+                "email": "tiara.pretty@dentai.id",
+                "password": "Password123#",
+                "clinic_institution": "RSGM Unhas",
+                "str_document": dummy_file,
+            },
+            content_type="multipart/form-data",
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/auth/login", response.headers["Location"])
+        mock_db.sign_up.assert_called_once()
 
     @patch("app.routes.auth.get_supabase_service")
     def test_admin_login_redirects_to_admin_dashboard(self, mock_get_supabase):
@@ -203,4 +250,3 @@ class TestAdminSystem(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
