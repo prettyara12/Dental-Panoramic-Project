@@ -28,7 +28,10 @@
                     </p>
 
                     <div class="upload-preview" id="uploadPreview">
-                        <img id="previewImage" src="" alt="Pratinjau Citra Panoramik">
+                        <div class="scan-frame" id="scanFrame">
+                            <img id="previewImage" src="" alt="Pratinjau Citra Panoramik">
+                            <div class="scan-line" aria-hidden="true"></div>
+                        </div>
                         <div class="upload-file-meta">
                             <span id="fileName" class="text-mono">Berkas terpilih</span>
                             <span class="badge badge-clinical">Siap Dianalisis</span>
@@ -113,12 +116,6 @@
     </div>
 </section>
 
-<!-- Clinical Loading Overlay -->
-<div class="loading-overlay" id="loadingOverlay" role="dialog" aria-modal="true" aria-label="Proses inferensi berlangsung">
-    <div class="spinner"></div>
-    <div class="loading-title">Memproses Citra Panoramik</div>
-    <p class="loading-subtitle">Menjalankan inferensi model YOLOv8-ResNet dan komputasi Grad-CAM...</p>
-</div>
 {% endblock %}
 
 {% block scripts %}
@@ -129,7 +126,17 @@
     const previewImage = document.getElementById('previewImage');
     const fileName = document.getElementById('fileName');
     const form = document.getElementById('detectionForm');
-    const loading = document.getElementById('loadingOverlay');
+    const scanFrame = document.getElementById('scanFrame');
+    const submitBtn = document.getElementById('submitBtn');
+
+    function setScanning(active) {
+        scanFrame.classList.toggle('scanning', active);
+        uploadZone.classList.toggle('is-scanning', active);
+        submitBtn.disabled = active;
+    }
+
+    // Reset state when returning via browser back button (bfcache)
+    window.addEventListener('pageshow', function() { setScanning(false); });
 
     // Click on uploadZone triggers file input
     uploadZone.addEventListener('click', function(e) {
@@ -185,13 +192,13 @@
         reader.readAsDataURL(file);
     }
 
-    // Form submit -> show loading
+    // Form submit -> scan animation on the image only
     form.addEventListener('submit', function() {
         if (fileInput.files.length > 0) {
-            loading.classList.add('visible');
+            // Defer disabling so the submit button value/form still posts normally
+            setTimeout(function() { setScanning(true); }, 0);
         }
     });
-
 
 
 </script>

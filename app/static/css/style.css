@@ -846,6 +846,55 @@ a:hover {
     margin: 0 auto;
 }
 
+/* ===== Scan Animation (loading hanya pada gambar) ===== */
+.scan-frame {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    line-height: 0;
+    overflow: hidden;
+}
+
+/* Elemen selebar gambar; garis scan = tepi kanannya, jejak cahaya di kirinya.
+   Digeser dengan transform (compositor) agar tetap halus saat halaman menunggu server. */
+.scan-line {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(to right,
+                rgba(34, 211, 238, 0) 0%,
+                rgba(34, 211, 238, 0.10) 70%,
+                rgba(34, 211, 238, 0.40) 100%);
+    border-right: 4px solid #22d3ee;
+    box-shadow: 4px 0 18px 4px rgba(34, 211, 238, 0.85);
+    transform: translateX(-100%);
+    will-change: transform;
+}
+
+.scan-frame.scanning .scan-line {
+    display: block;
+    animation: scan-sweep 1.8s ease-in-out infinite alternate;
+}
+
+.scan-frame.scanning img {
+    filter: brightness(0.9);
+}
+
+@keyframes scan-sweep {
+    from { transform: translateX(-100%); }
+    to   { transform: translateX(0); }
+}
+
+.upload-zone.is-scanning {
+    pointer-events: none;
+}
+
 .upload-file-meta {
     padding: var(--space-sm) var(--space-md);
     background-color: var(--bg-surface);
