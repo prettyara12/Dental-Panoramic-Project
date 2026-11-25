@@ -65,6 +65,35 @@ ATURAN PEMBATASAN TOPIK (STRICT GUARDRAILS):
 DENTAL_SYSTEM_PROMPT = build_dental_system_prompt()
 
 
+def build_time_context() -> str:
+    """Konteks waktu realtime (WITA) agar sapaan AI sesuai waktu sebenarnya."""
+    from datetime import datetime, timedelta, timezone
+
+    try:
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo("Asia/Makassar"))
+    except Exception:
+        now = datetime.now(timezone(timedelta(hours=8)))
+
+    hour = now.hour
+    if 4 <= hour < 11:
+        greeting = "Selamat pagi"
+    elif 11 <= hour < 15:
+        greeting = "Selamat siang"
+    elif 15 <= hour < 18:
+        greeting = "Selamat sore"
+    else:
+        greeting = "Selamat malam"
+
+    hari = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"][now.weekday()]
+    return (
+        "\n\nWAKTU SAAT INI (realtime, WITA):\n"
+        f"{hari}, {now:%d-%m-%Y %H:%M} WITA.\n"
+        f"Bila menyapa pengguna, gunakan TEPAT sapaan \"{greeting}\" "
+        "(jangan pernah menulis \"Selamat pagi/siang\" atau menebak waktu sendiri)."
+    )
+
+
 class GeminiService:
     """
     Service untuk chatbot Gemini AI.
@@ -147,7 +176,7 @@ class GeminiService:
             try:
                 current_model = genai.GenerativeModel(
                     m_name,
-                    system_instruction=DENTAL_SYSTEM_PROMPT,
+                    system_instruction=DENTAL_SYSTEM_PROMPT + build_time_context(),
                     generation_config=fast_config,
                 )
                 chat = current_model.start_chat(history=chat_history)
