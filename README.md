@@ -1,13 +1,25 @@
 # 🦷 DentAI — Sistem Klasifikasi & Lokalisasi Penyakit Gigi
 
-Sistem deteksi otomatis penyakit gigi dari citra panoramik X-ray menggunakan **YOLOv8** dengan backbone **ResNet**, **Grad-CAM** explainability, dan **Gemini AI** chatbot.
+Sistem deteksi otomatis kondisi dan penyakit gigi dari citra radiograf panoramik (OPG) menggunakan **YOLOv8** dengan backbone **ResNet-50**, **Grad-CAM** explainability, dan asisten klinis **Google Gemini**. Ditujukan bagi dokter gigi terverifikasi sebagai *second opinion*.
 
-## 📋 Deskripsi
+📚 **Dokumentasi lengkap:** [`docs/`](docs/README.md) — PRD, arsitektur, diagram (use case, activity, sequence, class, ERD, DFD, deployment), API, database, model ML, design system, testing, panduan pengguna.
 
-Proyek ini mengembangkan sistem berbasis deep learning untuk mengklasifikasi dan melokalisasi **31 kondisi dan anomali gigi** pada citra radiograf panoramik (OPG) menggunakan pipeline **Ultralytics YOLOv8** dengan varian backbone **ResNet**:
+## ✨ Fitur Utama
 
-| ID | Label Kelas Patologi / Anomali Gigi | ID | Label Kelas Patologi / Anomali Gigi |
-|:--:|:------------------------------------|:--:|:------------------------------------|
+- **Deteksi 31 kelas** patologi, restorasi, anomali, dan struktur anatomis gigi beserta bounding box dan confidence.
+- **Grad-CAM per kelas** (heatmap & overlay) untuk menjelaskan area atensi model.
+- **Validasi citra**: foto berwarna atau bukan radiograf gigi ditolak (heuristik OpenCV + Gemini Vision).
+- **Interpretasi klinis otomatis** dan **chat konsultasi** berbahasa Indonesia medis, dengan sapaan sesuai waktu WITA.
+- **Ground truth**: pencarian label otomatis dan unggah label YOLO `.txt` untuk komparasi.
+- **Riwayat pemeriksaan** dan **riwayat sesi konsultasi** per dokter.
+- **Verifikasi dokter**: registrasi wajib STR/SIP, disetujui Administrator; dashboard Admin untuk approve, tolak, reset sandi, dan hapus akun.
+
+## 📋 Kelas Deteksi
+
+Model mengklasifikasi dan melokalisasi **31 kondisi dan anomali gigi**:
+
+| ID | Label Kelas | ID | Label Kelas |
+|:--:|:------------|:--:|:------------|
 | 0 | `Caries` | 16 | `Supra Eruption` |
 | 1 | `Crown` | 17 | `TAD` |
 | 2 | `Filling` | 18 | `abutment` |
@@ -25,44 +37,38 @@ Proyek ini mengembangkan sistem berbasis deep learning untuk mengklasifikasi dan
 | 14 | `Fracture teeth` | 30 | `Primary teeth` |
 | 15 | `Permanent Teeth` | | |
 
-*Catatan: Daftar kelas di atas diekstrak langsung dari metadata `model.names` checkpoint Ultralytics sebagai sumber kebenaran tunggal.*
+*Daftar kelas diekstrak langsung dari metadata `model.names` checkpoint Ultralytics sebagai sumber kebenaran tunggal.*
 
 ## 🏗️ Arsitektur & Checkpoint Model
 
-Sistem inferensi menggunakan framework resmi **Ultralytics YOLOv8** dengan arsitektur backbone **ResNet** yang telah ditraining di Kaggle. File checkpoint bobot harus diletakkan pada folder `model/checkpoints/` dengan format penamaan:
-- `best_resnet18.pt` (ResNet-18)
-- `best_resnet34.pt` (ResNet-34)
-- `best_resnet50.pt` (ResNet-50 — Default)
-- `best_resnet101.pt` (ResNet-101)
-- `best_resnet152.pt` (ResNet-152)
-
 ```
-Input X-Ray → ResNet Backbone (TorchVision) → SPPF → PAN-FPN Neck → Detection Head (31 Kelas)
-                                                 ↓
-                                      Grad-CAM Hooks pada SPPF → Heatmap Overlay
-                                                 ↓
-                                         Gemini AI → Interpretasi Klinis
+Input X-Ray → ResNet-50 (TorchVision) → SPPF → PAN-FPN Neck (C2f) → Detect Head (31 kelas) → NMS
+                                                  ↓
+                               Grad-CAM hook pada Neck P3 (fallback SPPF) → Heatmap Overlay
+                                                  ↓
+                                     Gemini → Interpretasi Klinis & Konsultasi
 ```
 
-- **Framework**: Ultralytics YOLO (`from ultralytics import YOLO`)
-- **Backbone Varian**: ResNet-18/34/50/101/152 (ImageNet Pretrained)
-- **Explainability**: `UltralyticsGradCAM` dengan hook otomatis pada layer `SPPF`
-- **Chatbot**: Google Gemini 2.5 Flash
+| Atribut | Nilai |
+|---|---|
+| Model | YOLOv8m + ResNet-50 (ImageNet pretrained), 42,3 juta parameter |
+| Pelatihan | Ultralytics 8.4 di Kaggle, 50 epoch, imgsz 640, batch 16 |
+| Validasi | Precision 0,539 · Recall 0,386 · mAP@0.5 0,329 · mAP@0.5:0.95 0,170 |
+| Inferensi | conf 0,25 · IoU NMS 0,45 |
+
+Checkpoint diletakkan di `model/checkpoints/` dengan nama `best_<backbone>.pt`. Aplikasi memakai **`best_resnet50.pt`** (diatur `AVAILABLE_BACKBONES` di `configs/config.py`); varian `resnet18/34/101/152` disimpan untuk eksperimen. Detail: [docs/model-ml.md](docs/model-ml.md).
 
 ## 🚀 Quick Start
 
 ### 1. Setup Environment
 
 ```bash
-# Clone / masuk ke direktori proyek
 cd "Dental-Panoramic-Project"
-
-# Buat virtual environment
 python -m venv venv
 venv\Scripts\activate          # Windows
 # source venv/bin/activate     # Linux/Mac
 
-# Install dependencies
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
@@ -72,82 +78,75 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Edit `.env` dan isi:
-- `GEMINI_API_KEY` — untuk AI chatbot (dari [AI Studio](https://aistudio.google.com/apikey))
-- `SUPABASE_URL` + `SUPABASE_KEY` — untuk database cloud (opsional)
+Isi `.env`:
+- `FLASK_SECRET_KEY` — string acak (wajib diganti di produksi)
+- `SUPABASE_URL` + `SUPABASE_KEY` — database (wajib untuk login & riwayat)
+- `GEMINI_API_KEY` — validasi citra & chatbot (dari [AI Studio](https://aistudio.google.com/apikey)); opsional `GEMINI_MODEL_NAME`
 
-### 3. Checkpoint Model
+Siapkan tabel Supabase dan akun Admin pertama sesuai [docs/database.md](docs/database.md).
 
-Pastikan file checkpoint hasil training diletakkan di `model/checkpoints/`:
-```bash
-model/checkpoints/
-├── best_resnet18.pt
-├── best_resnet34.pt
-├── best_resnet50.pt
-├── best_resnet101.pt
-└── best_resnet152.pt
-```
-
-### 4. Jalankan Web App
+### 3. Jalankan
 
 ```bash
 python run.py
 ```
 
-Buka browser: **http://127.0.0.1:5000**
+Buka **http://127.0.0.1:5000**. Untuk publikasi lewat Cloudflare Tunnel jalankan `start_dentai.bat`; opsi Docker/Render/Vercel ada di [docs/deployment.md](docs/deployment.md).
 
 > [!WARNING]
-> **Training Skrip Manual (DEPRECATED):**  
-> Skrip `python model/scripts/train.py` merupakan implementasi lama berbasis PyTorch custom (3 kelas) dan **tidak lagi digunakan** untuk versi sistem saat ini. Checkpoint model saat ini dilatih menggunakan pipeline resmi Ultralytics di Kaggle. Jangan menjalankan skrip train lama kecuali diinstruksikan lain.
-
+> **Training Skrip Manual (DEPRECATED):**
+> `python model/scripts/train.py` adalah implementasi lama berbasis PyTorch kustom (3 kelas) dan **tidak digunakan** untuk versi sistem saat ini. Checkpoint saat ini dilatih dengan pipeline resmi Ultralytics di Kaggle.
 
 ## 📁 Struktur Proyek
 
 ```
+├── run.py                     # Entry point lokal
+├── start_dentai.bat           # Peluncur Flask + Cloudflare Tunnel (Windows)
 ├── configs/config.py          # Konfigurasi terpusat
-├── model/                     # Model & data pipeline
-│   ├── preprocessing.py       # Load, letterbox, normalize
-│   ├── augmentation.py        # Training augmentation
-│   ├── dataset.py             # DentalDataset
-│   ├── blocks.py              # ConvBnAct, C2f, SPPF
-│   ├── backbone/resnet.py     # ResNet multi-scale
-│   ├── neck/pan_fpn.py        # PAN-FPN fusion
-│   ├── head/detect_head.py    # Decoupled head + DFL
-│   ├── yolov8_resnet.py       # Full model assembly
-│   ├── loss.py                # CIoU + BCE + DFL + TAL
-│   └── scripts/               # train.py, evaluate.py
-├── gradcam/                   # Explainability
-│   ├── gradcam.py             # GradCAM & GradCAM++
-│   ├── visualize.py           # Overlay, bbox, grid
-│   └── inference.py           # DentalDetector pipeline
 ├── app/                       # Flask web application
-│   ├── routes/                # Main, detection, chatbot
-│   ├── services/              # Detection, Supabase, Gemini
-│   ├── templates/             # 7 HTML pages
-│   └── static/                # CSS, JavaScript
-├── tests/                     # Unit tests
-├── database/schema.sql        # Supabase table schema
-├── run.py                     # Entry point
-└── requirements.txt           # Dependencies
+│   ├── routes/                # main, auth, detection, chatbot, admin
+│   ├── services/              # detection, gemini, supabase, class_catalog
+│   ├── templates/             # 10 halaman + base.html (termasuk admin/)
+│   └── static/                # CSS, JavaScript, citra kelas, uploads
+├── gradcam/                   # Explainability & inferensi
+│   ├── inference.py           # DentalDetector pipeline
+│   ├── gradcam.py             # GradCAM, GradCAM++, UltralyticsGradCAM
+│   └── visualize.py           # Overlay, bbox, grid komparasi, ground truth
+├── model/                     # Checkpoint + modul riset YOLOv8-ResNet kustom (legacy)
+├── assets/                    # Citra referensi & label ground truth
+├── database/schema.sql        # Skema tabel Supabase
+├── tests/                     # Unit & integration tests
+├── docs/                      # Dokumentasi lengkap
+├── Dockerfile · Procfile · vercel.json
+└── requirements.txt
 ```
 
 ## 🛠️ Teknologi
 
 | Kategori | Teknologi |
 |----------|-----------|
-| Deep Learning | PyTorch, TorchVision |
-| Web Framework | Flask |
+| Deep Learning | PyTorch, TorchVision, Ultralytics YOLOv8 |
+| Explainability | Grad-CAM (HiResCAM-style pada Neck P3), Grad-CAM++ |
+| Web Framework | Flask 3.1, Jinja2, Gunicorn |
 | Database | Supabase (PostgreSQL) |
-| AI Chatbot | Google Gemini 2.5 Flash |
-| Explainability | Grad-CAM, Grad-CAM++ |
-| Computer Vision | OpenCV, Albumentations |
+| AI Generatif | Google Gemini (teks & vision) |
+| Computer Vision | OpenCV, Pillow, Albumentations |
+| Deployment | Cloudflare Tunnel, Docker, Render/Railway, Vercel |
 | Metodologi | TDSP (Team Data Science Process) |
+
+## 🧪 Testing
+
+```bash
+pip install pytest
+python -m pytest tests -v
+```
+
+Rincian suite dan skenario UAT: [docs/testing.md](docs/testing.md).
 
 ## ⚠️ Disclaimer
 
 Sistem ini dikembangkan untuk keperluan penelitian akademis (Tugas Akhir/Skripsi).
-Hasil deteksi **bukan diagnosis medis resmi** dan tidak boleh digunakan sebagai pengganti
-konsultasi dengan dokter gigi profesional.
+Hasil deteksi **bukan diagnosis medis resmi**; keputusan diagnosis dan tindakan klinis tetap menjadi wewenang dokter gigi pemeriksa.
 
 ## 📄 Lisensi
 

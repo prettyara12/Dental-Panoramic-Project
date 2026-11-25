@@ -1,6 +1,8 @@
 # DESIGN.md — DentAI Design System & Style Direction
 
 > Identitas visual dan spesifikasi antarmuka untuk instrumen radiografi dental berbantuan komputer.
+>
+> Spesifikasi lengkap token, komponen, dan pola halaman: [docs/design-system.md](docs/design-system.md).
 
 ---
 
