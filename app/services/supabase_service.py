@@ -121,11 +121,29 @@ class SupabaseService:
         if not self.is_connected:
             return None
         try:
-            res = self.client.table("users").select("id, fullname, email, avatar_url, created_at, updated_at").eq("id", user_id).limit(1).execute()
+            res = self.client.table("users").select("id, fullname, email, avatar_url, str_number, created_at, updated_at").eq("id", user_id).limit(1).execute()
             if res.data:
                 return res.data[0]
             return None
         except Exception:
+            return None
+
+    # ===== Lupa Kata Sandi =====
+
+    def get_user_for_password_reset(self, email: str = None, user_id: str = None) -> Optional[Dict]:
+        """Ambil data akun (termasuk hash sandi) untuk proses reset kata sandi via email."""
+        if not self.is_connected or not (email or user_id):
+            return None
+        try:
+            query = self.client.table("users").select("id, fullname, email, password, role, status")
+            if user_id:
+                query = query.eq("id", user_id)
+            else:
+                query = query.ilike("email", email.strip().lower())
+            res = query.limit(1).execute()
+            return res.data[0] if res.data else None
+        except Exception as e:
+            print(f"[SupabaseService] get_user_for_password_reset error: {e}")
             return None
 
     def update_profile(self, user_id: str, fullname: str, avatar_url: Optional[str] = None) -> Dict[str, Any]:

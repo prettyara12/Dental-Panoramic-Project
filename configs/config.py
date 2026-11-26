@@ -116,8 +116,22 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 
 # ----- Gemini AI -----
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-3.5-flash-lite")
+GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
 GEMINI_MODEL = GEMINI_MODEL_NAME  # Alias untuk backward compatibility
+
+# ----- Email (SMTP) untuk Lupa Kata Sandi -----
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USERNAME = os.getenv("SMTP_USERNAME", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+MAIL_SENDER = os.getenv("MAIL_SENDER", "") or SMTP_USERNAME
+# URL publik aplikasi untuk tautan di email (misal: https://dentai.tiarapretty.my.id).
+# Jika kosong, diambil dari URL permintaan saat ini.
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+# Email Administrator untuk tombol "Hubungi Admin" di halaman Lupa Kata Sandi
+ADMIN_CONTACT_EMAIL = os.getenv("ADMIN_CONTACT_EMAIL", "") or MAIL_SENDER
+PASSWORD_RESET_TOKEN_MAX_AGE = int(os.getenv("PASSWORD_RESET_TOKEN_MAX_AGE", "3600"))  # detik (1 jam)
 
 # ----- Grad-CAM -----
 GRADCAM_COLORMAP = "jet"        # Colormap: merah = tinggi, biru = rendah

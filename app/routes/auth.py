@@ -7,9 +7,13 @@ import os
 import time
 from functools import wraps
 from pathlib import Path
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+import hashlib
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session, current_app
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from werkzeug.utils import secure_filename
 from app.services.supabase_service import SupabaseService
+from app.services.email_service import is_email_configured, send_password_reset_email
+from configs.config import PUBLIC_BASE_URL, PASSWORD_RESET_TOKEN_MAX_AGE, ADMIN_CONTACT_EMAIL
 
 auth_bp = Blueprint("auth", __name__)
 _supabase_service = None
@@ -102,10 +106,15 @@ def register():
         fullname = (request.form.get("fullname") or "").strip()
         email = (request.form.get("email") or "").strip()
         password = request.form.get("password") or ""
+        confirm_password = request.form.get("confirm_password") or ""
         clinic_institution = (request.form.get("clinic_institution") or "").strip()
-        
+
         if not fullname or not email or not password or not clinic_institution:
             flash("Nama lengkap, email, kata sandi, dan instansi/klinik wajib diisi.", "error")
+            return render_template("register.html")
+
+        if password != confirm_password:
+            flash("Konfirmasi kata sandi tidak sesuai.", "error")
             return render_template("register.html")
 
         # Validasi file dokumen STR / SIP
@@ -155,6 +164,114 @@ def register():
             flash(result["message"], "error")
             
     return render_template("register.html")
+
+
+# ===== Lupa Kata Sandi (reset via email) =====
+
+PASSWORD_RESET_SALT = "dentai-password-reset"
+
+
+def _reset_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt=PASSWORD_RESET_SALT)
+
+
+def _password_fingerprint(password_hash: str) -> str:
+    """Sidik hash sandi saat ini: token otomatis tidak berlaku setelah sandi diganti."""
+    return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _build_reset_url(token: str) -> str:
+    path = url_for("auth.reset_password", token=token)
+    if PUBLIC_BASE_URL:
+        return f"{PUBLIC_BASE_URL}{path}"
+    url = url_for("auth.reset_password", token=token, _external=True)
+    if request.headers.get("X-Forwarded-Proto", "").lower() == "https" and url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    return url
+
+
+def _load_reset_user(token: str):
+    """Validasi token reset. Mengembalikan (user, pesan_galat)."""
+    try:
+        data = _reset_serializer().loads(token, max_age=PASSWORD_RESET_TOKEN_MAX_AGE)
+    except SignatureExpired:
+        return None, "Tautan atur ulang kata sandi sudah kedaluwarsa. Silakan minta tautan baru."
+    except BadSignature:
+        return None, "Tautan atur ulang kata sandi tidak valid."
+
+    user = get_supabase_service().get_user_for_password_reset(user_id=data.get("uid"))
+    if not user or _password_fingerprint(user.get("password", "")) != data.get("fp"):
+        return None, "Tautan atur ulang kata sandi tidak valid atau sudah digunakan."
+    return user, None
+
+
+@auth_bp.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    """Minta tautan atur ulang kata sandi yang dikirim ke email terdaftar."""
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip()
+        if not email:
+            flash("Alamat email wajib diisi.", "error")
+            return render_template("forgot_password.html", admin_contact_email=ADMIN_CONTACT_EMAIL, email=email)
+
+        if not is_email_configured():
+            flash("Layanan pengiriman email belum dikonfigurasi. Silakan hubungi Administrator untuk mengatur ulang kata sandi.", "error")
+            return render_template("forgot_password.html", admin_contact_email=ADMIN_CONTACT_EMAIL, email=email)
+
+        user = get_supabase_service().get_user_for_password_reset(email=email)
+        if not user:
+            flash("Email belum terdaftar di DentAI. Periksa kembali alamat email Anda atau daftar akun baru.", "error")
+            return render_template("forgot_password.html", admin_contact_email=ADMIN_CONTACT_EMAIL, email=email)
+
+        if (user.get("status") or "approved").lower() in ("rejected", "suspended"):
+            flash("Akun dengan email ini telah dinonaktifkan atau ditolak. Silakan hubungi Administrator.", "error")
+            return render_template("forgot_password.html", admin_contact_email=ADMIN_CONTACT_EMAIL, email=email)
+
+        token = _reset_serializer().dumps({
+            "uid": user["id"],
+            "fp": _password_fingerprint(user.get("password", "")),
+        })
+        result = send_password_reset_email(
+            to_address=user["email"],
+            fullname=user.get("fullname", ""),
+            reset_url=_build_reset_url(token),
+            expires_minutes=max(1, PASSWORD_RESET_TOKEN_MAX_AGE // 60),
+        )
+        if not result.get("success"):
+            flash("Gagal mengirim email atur ulang kata sandi. Silakan coba lagi beberapa saat lagi atau hubungi Administrator.", "error")
+            return render_template("forgot_password.html", admin_contact_email=ADMIN_CONTACT_EMAIL, email=email)
+
+        return render_template("forgot_password.html", admin_contact_email=ADMIN_CONTACT_EMAIL, email=user["email"], sent=True)
+
+    return render_template("forgot_password.html", admin_contact_email=ADMIN_CONTACT_EMAIL)
+
+
+@auth_bp.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token: str):
+    """Form kata sandi baru dari tautan email."""
+    user, error = _load_reset_user(token)
+    if error:
+        flash(error, "error")
+        return redirect(url_for("auth.forgot_password"))
+
+    if request.method == "POST":
+        new_password = request.form.get("new_password") or ""
+        confirm_password = request.form.get("confirm_password") or ""
+
+        if len(new_password) < 6:
+            flash("Kata sandi baru minimal 6 karakter.", "error")
+            return render_template("reset_password.html", token=token, email=user.get("email", ""))
+        if new_password != confirm_password:
+            flash("Konfirmasi kata sandi tidak sesuai.", "error")
+            return render_template("reset_password.html", token=token, email=user.get("email", ""))
+
+        res = get_supabase_service().reset_doctor_password(user["id"], new_password)
+        if res.get("success"):
+            flash("Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.", "success")
+            return redirect(url_for("auth.login"))
+        flash("Gagal memperbarui kata sandi. Silakan coba lagi.", "error")
+
+    return render_template("reset_password.html", token=token, email=user.get("email", ""))
 
 
 @auth_bp.route("/logout")

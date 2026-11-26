@@ -192,6 +192,9 @@ class GeminiService:
                 if "429" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
                     print(f"[GeminiService] Model '{m_name}' quota limit reached. Mencoba model cadangan...")
                     continue
+                if "404" in err_str or "not found" in err_str or "no longer available" in err_str:
+                    print(f"[GeminiService] Model '{m_name}' tidak tersedia. Mencoba model cadangan...")
+                    continue
                 else:
                     print(f"[GeminiService] Chat error on model '{m_name}': {e}")
                     break
@@ -494,7 +497,7 @@ Detail per deteksi:
                     '{"is_dental_xray": true atau false, "confidence": float, "reason": "alasan singkat dan jelas dalam Bahasa Indonesia"}'
                 )
 
-                models_to_try = [GEMINI_MODEL_NAME, "gemini-3.8-flash"]
+                models_to_try = list(dict.fromkeys([GEMINI_MODEL_NAME, "gemini-3.5-flash-lite", "gemini-3.8-flash"]))
                 last_err = None
 
                 for m_name in models_to_try:

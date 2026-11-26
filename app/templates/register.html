@@ -51,15 +51,47 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="confirm_password" class="form-label">Konfirmasi Kata Sandi <span style="color: var(--color-danger, #ef4444);">*</span></label>
+                    <input type="password" id="confirm_password" name="confirm_password" class="form-input" placeholder="Ketik ulang kata sandi" autocomplete="new-password" required minlength="6" aria-describedby="confirmPasswordHint">
+                    <div id="confirmPasswordHint" role="status" style="display: none; font-size: 0.8rem; margin-top: 6px;"></div>
+                </div>
+
+                <div class="form-group">
                     <label for="clinic_institution" class="form-label">Instansi / Rumah Sakit / Klinik <span style="color: var(--color-danger, #ef4444);">*</span></label>
                     <input type="text" id="clinic_institution" name="clinic_institution" class="form-input" placeholder="Contoh: RSGM Unhas / Klinik Gigi Sehat" required>
                 </div>
 
                 <div class="form-group" style="margin-bottom: var(--space-lg);">
                     <label for="str_document" class="form-label">Berkas Dokumen STR / SIP <span style="color: var(--color-danger, #ef4444);">*</span></label>
-                    <input type="file" id="str_document" name="str_document" class="form-input" accept=".pdf,.png,.jpg,.jpeg" required style="padding: 7px 10px;">
-                    <div style="font-size: 0.77rem; color: var(--text-muted); margin-top: 4px; line-height: 1.4;">
+                    <div style="position: relative; display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                        <!-- Input asli disembunyikan secara visual (tetap fokus & tervalidasi oleh browser) -->
+                        <input type="file" id="str_document" name="str_document" accept=".pdf,.png,.jpg,.jpeg" required
+                               onchange="handleStrDocumentSelected(this)"
+                               style="position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('str_document').click();" aria-controls="str_document">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="17 8 12 3 7 8"/>
+                                <line x1="12" y1="3" x2="12" y2="15"/>
+                            </svg>
+                            <span id="strPickLabel">Pilih Berkas Dokumen</span>
+                        </button>
+                        <span id="strFileName" class="text-mono" style="font-size: 0.8rem; color: var(--text-muted); word-break: break-all; min-width: 0; flex: 1;">Belum ada berkas dipilih</span>
+                    </div>
+                    <div style="font-size: 0.77rem; color: var(--text-muted); margin-top: 6px; line-height: 1.4;">
                         Unggah pindaian atau foto kartu STR/SIP asli dokter. Format: <strong>PDF, PNG, JPG, JPEG</strong> (Maks. 5 MB).
+                    </div>
+                    <div id="strFileError" role="alert" style="display: none; font-size: 0.8rem; color: var(--status-danger); margin-top: 6px;"></div>
+
+                    <!-- Pratinjau dokumen STR / SIP -->
+                    <div id="strPreviewBox" hidden style="margin-top: var(--space-sm); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; background-color: var(--bg-subtle);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); padding: 8px 12px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">
+                            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary);">
+                                Pratinjau Dokumen <span id="strTypeBadge" class="badge badge-clinical">PDF</span>
+                            </span>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="clearStrDocument()" style="min-height: 32px; padding: 4px 10px;">Hapus</button>
+                        </div>
+                        <div id="strPreviewBody" style="padding: var(--space-xs); text-align: center;"></div>
                     </div>
                 </div>
 
@@ -80,4 +112,116 @@
         </div>
     </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // ===== Pratinjau Berkas Dokumen STR / SIP =====
+    const STR_MAX_SIZE = 5 * 1024 * 1024;
+    const STR_ALLOWED_EXT = ['pdf', 'png', 'jpg', 'jpeg'];
+    let strObjectUrl = null;
+
+    function resetStrPreview() {
+        if (strObjectUrl) {
+            URL.revokeObjectURL(strObjectUrl);
+            strObjectUrl = null;
+        }
+        document.getElementById('strPreviewBody').innerHTML = '';
+        document.getElementById('strPreviewBox').hidden = true;
+        document.getElementById('strFileName').textContent = 'Belum ada berkas dipilih';
+        document.getElementById('strPickLabel').textContent = 'Pilih Berkas Dokumen';
+    }
+
+    function showStrError(message) {
+        const el = document.getElementById('strFileError');
+        el.textContent = message;
+        el.style.display = message ? 'block' : 'none';
+    }
+
+    function clearStrDocument() {
+        document.getElementById('str_document').value = '';
+        resetStrPreview();
+        showStrError('');
+    }
+
+    function handleStrDocumentSelected(input) {
+        resetStrPreview();
+        showStrError('');
+
+        const file = input.files && input.files[0];
+        if (!file) return;
+
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (!STR_ALLOWED_EXT.includes(ext)) {
+            input.value = '';
+            showStrError('Format berkas tidak didukung. Gunakan PDF, PNG, JPG, atau JPEG.');
+            return;
+        }
+        if (file.size > STR_MAX_SIZE) {
+            input.value = '';
+            showStrError('Ukuran berkas melebihi batas maksimal 5 MB.');
+            return;
+        }
+
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+        document.getElementById('strFileName').textContent = file.name + ' (' + sizeMb + ' MB)';
+        document.getElementById('strPickLabel').textContent = 'Ganti Berkas';
+
+        strObjectUrl = URL.createObjectURL(file);
+        const body = document.getElementById('strPreviewBody');
+        const badge = document.getElementById('strTypeBadge');
+
+        if (ext === 'pdf') {
+            badge.textContent = 'PDF';
+            const frame = document.createElement('iframe');
+            frame.src = strObjectUrl;
+            frame.title = 'Pratinjau dokumen STR / SIP';
+            frame.style.cssText = 'width: 100%; height: 420px; border: none; border-radius: var(--radius-sm); background: #fff;';
+            body.appendChild(frame);
+        } else {
+            badge.textContent = 'Gambar';
+            const img = document.createElement('img');
+            img.src = strObjectUrl;
+            img.alt = 'Pratinjau dokumen STR / SIP';
+            img.style.cssText = 'max-width: 100%; max-height: 360px; object-fit: contain; border-radius: var(--radius-sm);';
+            body.appendChild(img);
+        }
+
+        document.getElementById('strPreviewBox').hidden = false;
+    }
+
+    // ===== Konfirmasi Kata Sandi =====
+    (function() {
+        const pwd = document.getElementById('password');
+        const confirmPwd = document.getElementById('confirm_password');
+        const hint = document.getElementById('confirmPasswordHint');
+        if (!pwd || !confirmPwd || !hint) return;
+
+        function checkPasswordMatch() {
+            if (!confirmPwd.value) {
+                confirmPwd.setCustomValidity('');
+                hint.style.display = 'none';
+                return;
+            }
+            const match = pwd.value === confirmPwd.value;
+            confirmPwd.setCustomValidity(match ? '' : 'Konfirmasi kata sandi tidak sesuai.');
+            hint.textContent = match ? 'Kata sandi cocok.' : 'Konfirmasi kata sandi tidak sesuai.';
+            hint.style.color = match ? 'var(--status-success)' : 'var(--status-danger)';
+            hint.style.display = 'block';
+        }
+
+        pwd.addEventListener('input', checkPasswordMatch);
+        confirmPwd.addEventListener('input', checkPasswordMatch);
+    })();
+
+    // Reset tampilan bila halaman dipulihkan dari cache tombol Back
+    window.addEventListener('pageshow', function() {
+        const input = document.getElementById('str_document');
+        if (input && input.files && input.files.length) {
+            handleStrDocumentSelected(input);
+        } else {
+            resetStrPreview();
+        }
+    });
+</script>
 {% endblock %}

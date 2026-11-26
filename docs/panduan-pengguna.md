@@ -21,6 +21,13 @@ Panduan ini ditujukan untuk **Dokter Gigi** dan **Administrator**. Alamat aplika
 2. Bila muncul pesan "menunggu persetujuan", tunggu verifikasi Admin. Bila "dinonaktifkan atau ditolak", hubungi Admin.
 3. Setelah berhasil, Anda langsung diarahkan ke halaman **Deteksi**.
 
+### Lupa Kata Sandi
+
+1. Di halaman **Masuk**, klik **Lupa kata sandi?**.
+2. Masukkan email akun, klik **Kirim Tautan Atur Ulang**.
+3. Buka email dari DentAI (periksa juga folder Spam) dan klik **Atur Ulang Kata Sandi**. Tautan berlaku 1 jam dan hanya bisa dipakai sekali.
+4. Isi kata sandi baru dan konfirmasinya, lalu masuk kembali.
+
 ### 3. Menjalankan Deteksi
 
 1. Buka menu **Deteksi**.

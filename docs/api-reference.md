@@ -15,6 +15,8 @@ Autentikasi memakai **cookie sesi Flask**. Kolom "Akses": `Publik`, `Login` (dek
 | GET, POST | `/auth/login` | Publik | HTML / 302 | Login |
 | GET, POST | `/auth/register` | Publik | HTML / 302 | Registrasi dokter + STR/SIP |
 | GET | `/auth/logout` | Publik | 302 | Hapus sesi |
+| GET, POST | `/auth/forgot-password` | Publik | HTML | Minta tautan atur ulang kata sandi via email |
+| GET, POST | `/auth/reset-password/<token>` | Publik (token) | HTML / 302 | Buat kata sandi baru dari tautan email |
 | GET, POST | `/auth/profile` | Login | HTML / 302 | Lihat / ubah profil & avatar |
 | POST | `/auth/profile/password` | Login | 302 | Ganti kata sandi |
 | GET | `/detect/` | Login | HTML | Halaman unggah |
@@ -59,6 +61,12 @@ Hasil: akun `role=doctor`, `status=pending`; redirect ke `/auth/login` dengan fl
 
 ### `POST /auth/login`
 Form: `email`, `password`. Sukses mengisi sesi `user_id`, `user_name`, `user_email`, `role`, `avatar_url` lalu redirect `admin` → `/admin/dashboard`, `doctor` → `/detect/`. Gagal: flash pesan (salah sandi, `pending`, `rejected`/`suspended`).
+
+### `POST /auth/forgot-password`
+Form: `email`. Bila akun ada dan tidak `rejected`/`suspended`, sistem mengirim email berisi tautan `/auth/reset-password/<token>` dan menampilkan konfirmasi terkirim. Galat ditampilkan bila email belum terdaftar, akun dinonaktifkan/ditolak, pengiriman email gagal, atau SMTP belum dikonfigurasi.
+
+### `POST /auth/reset-password/<token>`
+Form: `new_password` (≥ 6), `confirm_password` (harus sama). Token ditandatangani `SECRET_KEY` (itsdangerous), berlaku `PASSWORD_RESET_TOKEN_MAX_AGE` detik (default 3600), dan otomatis tidak berlaku setelah kata sandi berubah (memuat sidik hash sandi). Token tidak valid/kedaluwarsa → `302 /auth/forgot-password`. Sukses → `302 /auth/login`.
 
 ### `POST /auth/profile`
 Form: `fullname` (wajib), `avatar` (opsional, `.jpg/.jpeg/.png/.webp`).

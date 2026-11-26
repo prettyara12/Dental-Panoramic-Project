@@ -42,7 +42,14 @@ copy .env.example .env
 | `SUPABASE_URL` | Ya | | URL project Supabase |
 | `SUPABASE_KEY` | Ya | | Kunci API (simpan rahasia) |
 | `GEMINI_API_KEY` | Disarankan | | Tanpa ini, chatbot memakai respons cadangan dan validasi citra hanya heuristik |
-| `GEMINI_MODEL_NAME` | Tidak | `gemini-3.5-flash-lite` | Model utama Gemini |
+| `GEMINI_MODEL_NAME` | Tidak | `gemini-2.5-flash` | Model utama Gemini (cadangan otomatis: `gemini-3.5-flash-lite`) |
+| `SMTP_HOST`, `SMTP_PORT` | Untuk lupa sandi | `""`, `587` | Server SMTP (mis. `smtp.gmail.com`; port 465 = SSL) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Untuk lupa sandi | | Kredensial SMTP; untuk Gmail gunakan App Password |
+| `SMTP_USE_TLS` | Tidak | `true` | STARTTLS untuk port 587 |
+| `MAIL_SENDER` | Tidak | `SMTP_USERNAME` | Alamat pengirim |
+| `PUBLIC_BASE_URL` | Disarankan | | URL publik untuk tautan email, mis. `https://dentai.tiarapretty.my.id` |
+| `ADMIN_CONTACT_EMAIL` | Tidak | `MAIL_SENDER` | Tujuan tombol "Hubungi Admin" di halaman Lupa Kata Sandi |
+| `PASSWORD_RESET_TOKEN_MAX_AGE` | Tidak | `3600` | Masa berlaku tautan reset (detik) |
 | `DATASET_ROOT` | Tidak | `./dataset` | Folder dataset untuk pencarian ground truth |
 | `VERCEL` / `SERVERLESS` | Tidak | | Bila diisi, unggahan memakai `/tmp/uploads` |
 

@@ -27,6 +27,9 @@
                 <div class="form-group">
                     <label for="password" class="form-label">Kata Sandi</label>
                     <input type="password" id="password" name="password" class="form-input" placeholder="Masukkan kata sandi" autocomplete="current-password" required>
+                    <div style="display: flex; justify-content: flex-end; margin-top: 8px;">
+                        <a href="{{ url_for('auth.forgot_password') }}" style="font-size: 0.85rem; font-weight: 600;">Lupa kata sandi?</a>
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: var(--space-sm);">
                     <span>Masuk ke Sistem</span>

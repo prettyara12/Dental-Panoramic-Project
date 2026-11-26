@@ -222,6 +222,56 @@
             </div>
         </div>
 
+        <!-- Section: Dokumen Verifikasi STR / SIP (hanya untuk dokter) -->
+        {% if session.get('role') != 'admin' %}
+        {% set str_url = user.str_number or '' %}
+        {% set str_is_file = str_url.startswith('/static/') %}
+        {% set str_is_pdf = (str_url|lower).endswith('.pdf') %}
+        <div class="card" id="strDocumentCard" style="margin-top: var(--space-xl); padding: var(--space-xl);">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-md); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--border-subtle);">
+                <div class="profile-section-icon" style="background-color: var(--status-success-bg); color: var(--status-success);">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <path d="M9 15l2 2 4-4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 style="font-size: 1.1rem; margin: 0; color: var(--text-primary);">Dokumen STR / SIP</h3>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0;">Dokumen verifikasi yang Anda unggah saat pendaftaran akun.</p>
+                </div>
+            </div>
+
+            {% if str_is_file %}
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md);">
+                <div style="display: flex; align-items: center; gap: var(--space-sm); min-width: 0;">
+                    <span class="badge badge-clinical">{{ 'PDF' if str_is_pdf else 'Gambar' }}</span>
+                    <span class="text-mono" style="font-size: 0.85rem; color: var(--text-secondary); word-break: break-all;">{{ str_url.split('/')[-1] }}</span>
+                </div>
+                <div style="display: flex; gap: var(--space-xs); flex-wrap: wrap;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="strToggleBtn" onclick="toggleStrDocumentPreview()" aria-expanded="false" aria-controls="strDocumentPreview">
+                        <span id="strToggleLabel">Tampilkan Dokumen</span>
+                    </button>
+                    <a href="{{ str_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Buka di Tab Baru</a>
+                </div>
+            </div>
+            <div id="strDocumentPreview" hidden style="margin-top: var(--space-md); background-color: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-xs); text-align: center;">
+                {% if str_is_pdf %}
+                <iframe data-src="{{ str_url }}" title="Dokumen STR / SIP" style="width: 100%; height: 520px; border: none; border-radius: var(--radius-sm); background: #fff;"></iframe>
+                {% else %}
+                <img data-src="{{ str_url }}" alt="Dokumen STR / SIP drg. {{ user.fullname }}" style="max-width: 100%; max-height: 520px; object-fit: contain; border-radius: var(--radius-sm);">
+                {% endif %}
+            </div>
+            {% elif str_url %}
+            <p style="margin: 0; font-size: 0.9rem;">Nomor STR / SIP: <span class="text-mono">{{ str_url }}</span></p>
+            {% else %}
+            <div class="empty-state" style="padding: var(--space-lg) 0;">
+                <p class="empty-desc" style="margin: 0;">Belum ada dokumen STR / SIP yang tersimpan untuk akun ini.</p>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
         <!-- Section 3: Sesi & Sign Out -->
         <div class="card" style="margin-top: var(--space-xl); padding: var(--space-lg) var(--space-xl); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md); border-color: #fecaca; background-color: #fffaf0;">
             <div>
@@ -264,6 +314,25 @@
             }
         };
         reader.readAsDataURL(file);
+    }
+
+    // Tampilkan / sembunyikan pratinjau dokumen STR / SIP (dimuat saat pertama dibuka)
+    function toggleStrDocumentPreview() {
+        const preview = document.getElementById('strDocumentPreview');
+        const btn = document.getElementById('strToggleBtn');
+        const label = document.getElementById('strToggleLabel');
+        if (!preview || !btn) return;
+
+        const willShow = preview.hidden;
+        if (willShow) {
+            const media = preview.querySelector('[data-src]');
+            if (media && !media.getAttribute('src')) {
+                media.setAttribute('src', media.getAttribute('data-src'));
+            }
+        }
+        preview.hidden = !willShow;
+        btn.setAttribute('aria-expanded', String(willShow));
+        if (label) label.textContent = willShow ? 'Sembunyikan Dokumen' : 'Tampilkan Dokumen';
     }
 </script>
 {% endblock %}

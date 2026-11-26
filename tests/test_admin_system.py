@@ -212,6 +212,7 @@ class TestAdminSystem(unittest.TestCase):
                 "fullname": "drg. Tiara Pretty",
                 "email": "tiara.pretty@dentai.id",
                 "password": "Password123#",
+                "confirm_password": "Password123#",
                 "clinic_institution": "RSGM Unhas",
                 "str_document": dummy_file,
             },
@@ -221,6 +222,30 @@ class TestAdminSystem(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/auth/login", response.headers["Location"])
         mock_db.sign_up.assert_called_once()
+
+    @patch("app.routes.auth.get_supabase_service")
+    def test_register_rejects_mismatched_password_confirmation(self, mock_get_supabase):
+        """Pendaftaran dengan konfirmasi kata sandi berbeda harus ditolak."""
+        mock_db = MagicMock()
+        mock_get_supabase.return_value = mock_db
+
+        dummy_file = (io.BytesIO(b"%PDF-1.4 mock pdf content"), "str_dokter.pdf")
+        response = self.client.post(
+            "/auth/register",
+            data={
+                "fullname": "drg. Tiara Pretty",
+                "email": "tiara.pretty@dentai.id",
+                "password": "Password123#",
+                "confirm_password": "Berbeda123#",
+                "clinic_institution": "RSGM Unhas",
+                "str_document": dummy_file,
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Konfirmasi kata sandi tidak sesuai", response.data.decode("utf-8"))
+        mock_db.sign_up.assert_not_called()
 
     @patch("app.routes.auth.get_supabase_service")
     def test_admin_login_redirects_to_admin_dashboard(self, mock_get_supabase):
